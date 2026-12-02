@@ -11,7 +11,7 @@ from models import (
 )
 
 
-MINIMUM_WITHDRAWAL_STARS = 1000
+MINIMUM_WITHDRAWAL_STARS = 500
 
 
 async def request_withdrawal(telegram_id: int):
@@ -51,9 +51,8 @@ async def request_withdrawal(telegram_id: int):
             if total_stars < MINIMUM_WITHDRAWAL_STARS:
                 return (
                     False,
-                    f"Minimum withdrawal: "
-                    f"{MINIMUM_WITHDRAWAL_STARS} Stars.\n"
-                    f"Available balance: {total_stars} Stars."
+                    "Minimum withdrawal: 500 Stars (R100).\n"
+                    f"Your available balance: {total_stars} Stars."
                 )
 
             withdrawal = ReferralWithdrawal(
@@ -79,6 +78,7 @@ async def request_withdrawal(telegram_id: int):
             True,
             "❤️ Withdrawal request submitted!\n\n"
             f"Amount: {total_stars} Stars\n"
+            f"Estimated payout: R{total_stars / 5:.2f}\n"
             "Payment method: ZAR\n"
             "Status: Pending admin approval."
         )
