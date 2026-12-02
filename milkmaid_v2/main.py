@@ -17,6 +17,7 @@ from payment_handlers import (
     precheckout_handler,
     successful_payment_handler,
 )
+from expiry_job import check_expired_members
 
 
 logging.basicConfig(
@@ -29,7 +30,16 @@ logger = logging.getLogger(__name__)
 
 async def post_init(application):
     await init_database()
+
+    application.job_queue.run_repeating(
+        check_expired_members,
+        interval=3600,
+        first=10,
+        name="subscription-expiry-check",
+    )
+
     logger.info("Database initialized successfully")
+    logger.info("Subscription expiry checks scheduled hourly")
 
 
 async def post_shutdown(application):
