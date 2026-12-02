@@ -1,17 +1,22 @@
 
 name: MILK MAID Tests
 
-on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
+on: [push, pull_request]
 
 jobs:
   test:
     runs-on: ubuntu-latest
+
+    env:
+      BOT_TOKEN: "123456:TEST_TOKEN"
+      OWNER_ID: "12345"
+      DATABASE_URL: "sqlite+aiosqlite:///./test.db"
+      SUBSCRIPTION_7_DAY_STARS: "100"
+      SUBSCRIPTION_30_DAY_STARS: "300"
+
+    defaults:
+      run:
+        working-directory: milkmaid_v2
 
     steps:
       - name: Checkout repository
@@ -26,14 +31,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          pip install aiosqlite
 
       - name: Run tests
-        env:
-          BOT_TOKEN: "123456:TEST_TOKEN"
-          OWNER_ID: "12345"
-          DATABASE_URL: "sqlite+aiosqlite:///./test.db"
-          SUBSCRIPTION_7_DAY_STARS: "100"
-          SUBSCRIPTION_30_DAY_STARS: "300"
-        run: |
-          pip install aiosqlite
-          pytest -v
+        run: pytest -v
