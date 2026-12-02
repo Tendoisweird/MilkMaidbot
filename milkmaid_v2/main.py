@@ -20,6 +20,11 @@ from payment_handlers import (
 from expiry_job import check_expired_members
 from reminder_service import send_subscription_reminders
 from admin_handlers import admin_handler
+from member_admin import (
+    subscribers_handler,
+    stats_handler,
+    member_handler,
+)
 
 
 logging.basicConfig(
@@ -71,6 +76,18 @@ def main():
 
     application.add_handler(
         CommandHandler("admin", admin_handler)
+    )
+
+    application.add_handler(
+        CommandHandler("subscribers", subscribers_handler)
+    )
+
+    application.add_handler(
+        CommandHandler("stats", stats_handler)
+    )
+
+    application.add_handler(
+        CommandHandler("member", member_handler)
     )
 
     application.add_handler(
