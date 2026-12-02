@@ -27,12 +27,18 @@ class Member(Base):
     telegram_id: Mapped[int] = mapped_column(
         BigInteger, unique=True, index=True
     )
-    username: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    first_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    username: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
+    )
+    first_name: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
+    )
     joined_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
-    is_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_blocked: Mapped[bool] = mapped_column(
+        Boolean, default=False
+    )
 
     subscriptions: Mapped[list["Subscription"]] = relationship(
         back_populates="member"
@@ -47,11 +53,15 @@ class Subscription(Base):
         ForeignKey("members.id"), index=True
     )
     package_days: Mapped[int] = mapped_column(Integer)
-    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    starts_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True)
+    )
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), index=True
     )
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True
+    )
 
     reminder_25_sent: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
@@ -79,7 +89,9 @@ class Payment(Base):
     reference: Mapped[str | None] = mapped_column(
         String(150), nullable=True
     )
-    status: Mapped[str] = mapped_column(String(30), default="pending")
+    status: Mapped[str] = mapped_column(
+        String(30), default="pending"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
@@ -95,7 +107,9 @@ class WalletTransaction(Base):
     amount: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(10))
     transaction_type: Mapped[str] = mapped_column(String(30))
-    description: Mapped[str] = mapped_column(Text, default="")
+    description: Mapped[str] = mapped_column(
+        Text, default=""
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
@@ -218,6 +232,5 @@ class ReferralWithdrawalItem(Base):
 
     earning_id: Mapped[int] = mapped_column(
         ForeignKey("referral_earnings.id"),
-        unique=True,
         index=True,
     )
