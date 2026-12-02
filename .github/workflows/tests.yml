@@ -12,6 +12,7 @@ jobs:
     env:
       BOT_TOKEN: "123456:TEST_TOKEN"
       OWNER_ID: "12345"
+      CHANNEL_ID: "-1001234567890"
       DATABASE_URL: "sqlite+aiosqlite:///./test.db"
       SUBSCRIPTION_7_DAY_STARS: "100"
       SUBSCRIPTION_30_DAY_STARS: "300"
