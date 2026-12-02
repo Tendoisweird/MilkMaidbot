@@ -6,9 +6,10 @@ from telegram import (
 )
 from telegram.ext import ContextTypes
 
-from member_service import register_member
+from member_service import register_member, get_member
 from subscription_service import get_active_subscription
 from payment_handlers import send_subscription_invoice
+from referral_service import register_referral
 
 
 def home_keyboard():
@@ -39,7 +40,26 @@ async def start_handler(
     context: ContextTypes.DEFAULT_TYPE,
 ):
     user = update.effective_user
+
+    existing_member = await get_member(user.id)
+
     await register_member(user)
+
+    # Only attribute a referral when this is a new member.
+    if existing_member is None and context.args:
+        referral_code = context.args[0]
+
+        if referral_code.startswith("ref_"):
+            try:
+                referrer_id = int(referral_code[4:])
+
+                await register_referral(
+                    referrer_telegram_id=referrer_id,
+                    referred_telegram_id=user.id,
+                )
+
+            except ValueError:
+                pass
 
     await update.effective_message.reply_text(
         "❤️ Welcome to MILK MAID ❤️\n\n"
