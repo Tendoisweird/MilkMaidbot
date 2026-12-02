@@ -12,22 +12,37 @@ from telegram.ext import (
 
 from config import settings
 from database import init_database, close_database
+
 from home_handlers import start_handler, menu_callback
 from payment_handlers import (
     precheckout_handler,
     successful_payment_handler,
 )
+
 from expiry_job import check_expired_members
 from reminder_service import send_subscription_reminders
+
 from admin_handlers import admin_handler
+
 from member_admin import (
     subscribers_handler,
     stats_handler,
     member_handler,
 )
+
 from payment_admin import (
     payments_handler,
     revenue_handler,
+)
+
+from referral_handlers import referral_handler
+from withdrawal_handlers import withdraw_handler
+
+from withdrawal_admin import (
+    withdrawals_handler,
+    approve_withdrawal_handler,
+    reject_withdrawal_handler,
+    paid_withdrawal_handler,
 )
 
 
@@ -50,7 +65,7 @@ async def post_init(application):
     )
 
     application.job_queue.run_repeating(
-        lambda context: send_subscription_reminders(context.bot),
+        reminder_job,
         interval=3600,
         first=30,
         name="subscription-reminders",
@@ -58,6 +73,10 @@ async def post_init(application):
 
     logger.info("Database initialized successfully")
     logger.info("Background jobs scheduled")
+
+
+async def reminder_job(context):
+    await send_subscription_reminders(context.bot)
 
 
 async def post_shutdown(application):
@@ -74,7 +93,12 @@ def main():
         .build()
     )
 
+    # Member commands
     application.add_handler(CommandHandler("start", start_handler))
+    application.add_handler(CommandHandler("referral", referral_handler))
+    application.add_handler(CommandHandler("withdraw", withdraw_handler))
+
+    # Admin commands
     application.add_handler(CommandHandler("admin", admin_handler))
     application.add_handler(CommandHandler("subscribers", subscribers_handler))
     application.add_handler(CommandHandler("stats", stats_handler))
@@ -82,6 +106,21 @@ def main():
     application.add_handler(CommandHandler("payments", payments_handler))
     application.add_handler(CommandHandler("revenue", revenue_handler))
 
+    # Withdrawal administration
+    application.add_handler(
+        CommandHandler("withdrawals", withdrawals_handler)
+    )
+    application.add_handler(
+        CommandHandler("approve_withdrawal", approve_withdrawal_handler)
+    )
+    application.add_handler(
+        CommandHandler("reject_withdrawal", reject_withdrawal_handler)
+    )
+    application.add_handler(
+        CommandHandler("paid_withdrawal", paid_withdrawal_handler)
+    )
+
+    # Payments and menu
     application.add_handler(CallbackQueryHandler(menu_callback))
     application.add_handler(PreCheckoutQueryHandler(precheckout_handler))
 
