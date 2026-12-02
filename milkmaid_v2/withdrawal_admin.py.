@@ -12,6 +12,7 @@ from models import (
     ReferralWithdrawal,
     ReferralWithdrawalItem,
 )
+from withdrawal_notification_service import notify_withdrawal_status
 
 
 STARS_PER_RAND = Decimal("5")
@@ -96,13 +97,13 @@ async def approve_withdrawal_handler(update, context):
 
             if withdrawal is None:
                 message = "Withdrawal request not found."
-
+                approved = False
             elif withdrawal.status != "pending":
                 message = (
                     f"Cannot approve this request. "
                     f"Current status: {withdrawal.status}"
                 )
-
+                approved = False
             else:
                 zar_amount = (
                     Decimal(withdrawal.stars_amount) / STARS_PER_RAND
@@ -116,12 +117,19 @@ async def approve_withdrawal_handler(update, context):
                     f"❤️ Withdrawal #{withdrawal.id} approved!\n\n"
                     f"Stars: {withdrawal.stars_amount}\n"
                     f"ZAR payout: R{zar_amount:.2f}\n\n"
-                    "Send this amount to the member manually.\n"
-                    "After payment, confirm using:\n"
+                    "Send this amount manually.\n"
+                    "After payment, use:\n"
                     f"/paid_withdrawal {withdrawal.id} REFERENCE"
                 )
+                approved = True
 
     await update.effective_message.reply_text(message)
+
+    if approved:
+        await notify_withdrawal_status(
+            context.bot,
+            withdrawal_id,
+        )
 
 
 async def reject_withdrawal_handler(update, context):
@@ -146,6 +154,7 @@ async def reject_withdrawal_handler(update, context):
         return
 
     reason = " ".join(context.args[1:]).strip() or "No reason provided."
+    rejected = False
 
     async with SessionLocal() as session:
         async with session.begin():
@@ -178,7 +187,9 @@ async def reject_withdrawal_handler(update, context):
                 for item in items:
                     earning_result = await session.execute(
                         select(ReferralEarning)
-                        .where(ReferralEarning.id == item.earning_id)
+                        .where(
+                            ReferralEarning.id == item.earning_id
+                        )
                         .with_for_update()
                     )
                     earning = earning_result.scalar_one_or_none()
@@ -200,8 +211,15 @@ async def reject_withdrawal_handler(update, context):
                     "Reserved Stars have been returned to the "
                     "member's available balance."
                 )
+                rejected = True
 
     await update.effective_message.reply_text(message)
+
+    if rejected:
+        await notify_withdrawal_status(
+            context.bot,
+            withdrawal_id,
+        )
 
 
 async def paid_withdrawal_handler(update, context):
@@ -232,6 +250,8 @@ async def paid_withdrawal_handler(update, context):
             "A payment reference is required."
         )
         return
+
+    paid = False
 
     async with SessionLocal() as session:
         async with session.begin():
@@ -271,7 +291,9 @@ async def paid_withdrawal_handler(update, context):
                 for item in items:
                     earning_result = await session.execute(
                         select(ReferralEarning)
-                        .where(ReferralEarning.id == item.earning_id)
+                        .where(
+                            ReferralEarning.id == item.earning_id
+                        )
                         .with_for_update()
                     )
                     earning = earning_result.scalar_one_or_none()
@@ -293,5 +315,12 @@ async def paid_withdrawal_handler(update, context):
                     f"ZAR paid: R{withdrawal.zar_amount:.2f}\n"
                     f"Reference: {payment_reference}"
                 )
+                paid = True
 
     await update.effective_message.reply_text(message)
+
+    if paid:
+        await notify_withdrawal_status(
+            context.bot,
+            withdrawal_id,
+        )
