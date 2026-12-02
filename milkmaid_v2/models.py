@@ -1,3 +1,4 @@
+
 from datetime import datetime, timezone
 
 from sqlalchemy import (
@@ -66,9 +67,12 @@ class Payment(Base):
         ForeignKey("members.id"), index=True
     )
     amount: Mapped[int] = mapped_column(Integer)
+    package_days: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(10))
     payment_method: Mapped[str] = mapped_column(String(30))
-    reference: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    reference: Mapped[str | None] = mapped_column(
+        String(150), nullable=True
+    )
     status: Mapped[str] = mapped_column(String(30), default="pending")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
@@ -88,4 +92,4 @@ class WalletTransaction(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
-  )
+    )
