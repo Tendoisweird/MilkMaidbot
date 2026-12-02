@@ -54,6 +54,13 @@ class Subscription(Base):
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
+    reminder_25_sent: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    reminder_29_sent: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+
     member: Mapped["Member"] = relationship(
         back_populates="subscriptions"
     )
