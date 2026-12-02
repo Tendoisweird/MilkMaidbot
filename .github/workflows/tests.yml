@@ -1,7 +1,9 @@
 
 name: MILK MAID Tests
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
 
 jobs:
   test:
@@ -13,6 +15,7 @@ jobs:
       DATABASE_URL: "sqlite+aiosqlite:///./test.db"
       SUBSCRIPTION_7_DAY_STARS: "100"
       SUBSCRIPTION_30_DAY_STARS: "300"
+      PYTHONPATH: ${{ github.workspace }}/milkmaid_v2
 
     defaults:
       run:
@@ -33,7 +36,5 @@ jobs:
           pip install -r requirements.txt
           pip install aiosqlite
 
-            - name: Run tests
-        env:
-          PYTHONPATH: .
+      - name: Run tests
         run: pytest -v
