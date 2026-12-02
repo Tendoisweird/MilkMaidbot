@@ -1,5 +1,7 @@
+
 python-telegram-bot[job-queue]>=21.10,<22
 SQLAlchemy>=2.0,<3
 asyncpg>=0.30,<1
 pydantic-settings>=2.7,<3
 python-dotenv>=1,<2
+alembic>=1.14,<2
