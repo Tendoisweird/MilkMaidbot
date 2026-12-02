@@ -3,6 +3,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from config import settings
 from database import SessionLocal
@@ -34,65 +35,79 @@ async def process_star_payment(
 
     charge_id = successful_payment.telegram_payment_charge_id
 
-    async with SessionLocal() as session:
-        existing = await session.execute(
-            select(Payment).where(Payment.reference == charge_id)
-        )
-
-        if existing.scalar_one_or_none():
-            return False
-
-        result = await session.execute(
-            select(Member).where(Member.telegram_id == telegram_id)
-        )
-        member = result.scalar_one_or_none()
-
-        if member is None:
-            raise ValueError("Member not found")
-
-        now = datetime.now(timezone.utc)
-
-        result = await session.execute(
-            select(Subscription)
-            .where(
-                Subscription.member_id == member.id,
-                Subscription.is_active.is_(True),
-                Subscription.expires_at > now,
+    try:
+        async with SessionLocal() as session:
+            existing = await session.execute(
+                select(Payment).where(
+                    Payment.reference == charge_id
+                )
             )
-            .order_by(Subscription.expires_at.desc())
+
+            if existing.scalar_one_or_none():
+                return False
+
+            result = await session.execute(
+                select(Member).where(
+                    Member.telegram_id == telegram_id
+                )
+            )
+            member = result.scalar_one_or_none()
+
+            if member is None:
+                raise ValueError("Member not found")
+
+            now = datetime.now(timezone.utc)
+
+            result = await session.execute(
+                select(Subscription)
+                .where(
+                    Subscription.member_id == member.id,
+                    Subscription.is_active.is_(True),
+                    Subscription.expires_at > now,
+                )
+                .order_by(Subscription.expires_at.desc())
+            )
+
+            current = result.scalars().first()
+
+            starts_at = current.expires_at if current else now
+            expires_at = starts_at + timedelta(days=package_days)
+
+            if current:
+                current.is_active = False
+
+            payment = Payment(
+                member_id=member.id,
+                amount=successful_payment.total_amount,
+                package_days=package_days,
+                currency="XTR",
+                payment_method="telegram_stars",
+                reference=charge_id,
+                status="paid",
+            )
+
+            subscription = Subscription(
+                member_id=member.id,
+                package_days=package_days,
+                starts_at=starts_at,
+                expires_at=expires_at,
+                is_active=True,
+            )
+
+            session.add_all([payment, subscription])
+            await session.commit()
+
+            payment_id = payment.id
+
+    except IntegrityError:
+        # Another request may have recorded this charge first.
+        logger.warning(
+            "Duplicate Telegram payment charge rejected: %s",
+            charge_id,
         )
+        return False
 
-        current = result.scalars().first()
-
-        starts_at = current.expires_at if current else now
-        expires_at = starts_at + timedelta(days=package_days)
-
-        if current:
-            current.is_active = False
-
-        payment = Payment(
-            member_id=member.id,
-            amount=successful_payment.total_amount,
-            package_days=package_days,
-            currency="XTR",
-            payment_method="telegram_stars",
-            reference=charge_id,
-            status="paid",
-        )
-
-        subscription = Subscription(
-            member_id=member.id,
-            package_days=package_days,
-            starts_at=starts_at,
-            expires_at=expires_at,
-            is_active=True,
-        )
-
-        session.add_all([payment, subscription])
-        await session.commit()
-        payment_id = payment.id
-
-    # Referral accounting must never undo a successful payment.
+    # A referral accounting failure must never undo a successful payment.
     try:
         await record_referral_commission(payment_id)
     except Exception:
