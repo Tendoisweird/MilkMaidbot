@@ -1,0 +1,70 @@
+
+from sqlalchemy import select, func
+
+from database import SessionLocal
+from models import Member, Referral, ReferralEarning
+
+
+async def referral_handler(update, context):
+    user_id = update.effective_user.id
+
+    async with SessionLocal() as session:
+        member_result = await session.execute(
+            select(Member).where(
+                Member.telegram_id == user_id
+            )
+        )
+        member = member_result.scalar_one_or_none()
+
+        if not member:
+            await update.effective_message.reply_text(
+                "Please use /start first."
+            )
+            return
+
+        referrals = await session.scalar(
+            select(func.count(Referral.id)).where(
+                Referral.referrer_id == member.id
+            )
+        )
+
+        pending = await session.scalar(
+            select(func.coalesce(func.sum(ReferralEarning.amount), 0))
+            .join(
+                Referral,
+                ReferralEarning.referral_id == Referral.id,
+            )
+            .where(
+                Referral.referrer_id == member.id,
+                ReferralEarning.status == "pending",
+            )
+        )
+
+        released = await session.scalar(
+            select(func.coalesce(func.sum(ReferralEarning.amount), 0))
+            .join(
+                Referral,
+                ReferralEarning.referral_id == Referral.id,
+            )
+            .where(
+                Referral.referrer_id == member.id,
+                ReferralEarning.status == "released",
+            )
+        )
+
+    bot_username = (await context.bot.get_me()).username
+
+    referral_link = (
+        f"https://t.me/{bot_username}?start=ref_{user_id}"
+    )
+
+    await update.effective_message.reply_text(
+        "❤️ YOUR REFERRAL DASHBOARD ❤️\n\n"
+        f"Successful referrals: {referrals or 0}\n"
+        f"Pending earnings: {pending or 0}\n"
+        f"Released earnings: {released or 0}\n\n"
+        "Your personal referral link:\n"
+        f"{referral_link}\n\n"
+        "Earn 10% commission when someone you invite "
+        "makes a qualifying subscription payment."
+    )
