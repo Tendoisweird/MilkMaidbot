@@ -1,5 +1,6 @@
 
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
@@ -62,7 +63,6 @@ class Subscription(Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True
     )
-
     reminder_25_sent: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
@@ -86,9 +86,12 @@ class Payment(Base):
     package_days: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(10))
     payment_method: Mapped[str] = mapped_column(String(30))
+
+    # A Telegram charge reference must never be recorded twice.
     reference: Mapped[str | None] = mapped_column(
-        String(150), nullable=True
+        String(150), nullable=True, unique=True
     )
+
     status: Mapped[str] = mapped_column(
         String(30), default="pending"
     )
@@ -107,9 +110,7 @@ class WalletTransaction(Base):
     amount: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(10))
     transaction_type: Mapped[str] = mapped_column(String(30))
-    description: Mapped[str] = mapped_column(
-        Text, default=""
-    )
+    description: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
@@ -119,21 +120,16 @@ class Referral(Base):
     __tablename__ = "referrals"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-
     referrer_id: Mapped[int] = mapped_column(
-        ForeignKey("members.id"),
-        index=True,
+        ForeignKey("members.id"), index=True
     )
-
     referred_member_id: Mapped[int] = mapped_column(
         ForeignKey("members.id"),
         unique=True,
         index=True,
     )
-
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=utc_now,
+        DateTime(timezone=True), default=utc_now
     )
 
 
@@ -141,33 +137,22 @@ class ReferralEarning(Base):
     __tablename__ = "referral_earnings"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-
     referral_id: Mapped[int] = mapped_column(
-        ForeignKey("referrals.id"),
-        index=True,
+        ForeignKey("referrals.id"), index=True
     )
-
     payment_id: Mapped[int] = mapped_column(
-        ForeignKey("payments.id"),
-        unique=True,
+        ForeignKey("payments.id"), unique=True
     )
-
     amount: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(10))
-
     commission_percent: Mapped[int] = mapped_column(
-        Integer,
-        default=10,
+        Integer, default=10
     )
-
     status: Mapped[str] = mapped_column(
-        String(20),
-        default="pending",
+        String(20), default="pending"
     )
-
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=utc_now,
+        DateTime(timezone=True), default=utc_now
     )
 
 
@@ -175,48 +160,30 @@ class ReferralWithdrawal(Base):
     __tablename__ = "referral_withdrawals"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-
     member_id: Mapped[int] = mapped_column(
-        ForeignKey("members.id"),
-        index=True,
+        ForeignKey("members.id"), index=True
     )
-
     stars_amount: Mapped[int] = mapped_column(Integer)
-
-    zar_amount: Mapped[float | None] = mapped_column(
-        Numeric(12, 2),
-        nullable=True,
+    zar_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2), nullable=True
     )
-
     status: Mapped[str] = mapped_column(
-        String(20),
-        default="pending",
-        index=True,
+        String(20), default="pending", index=True
     )
-
     payment_reference: Mapped[str | None] = mapped_column(
-        String(150),
-        nullable=True,
+        String(150), nullable=True
     )
-
     admin_note: Mapped[str | None] = mapped_column(
-        Text,
-        nullable=True,
+        Text, nullable=True
     )
-
     requested_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=utc_now,
+        DateTime(timezone=True), default=utc_now
     )
-
     reviewed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
-        nullable=True,
+        DateTime(timezone=True), nullable=True
     )
-
     paid_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
-        nullable=True,
+        DateTime(timezone=True), nullable=True
     )
 
 
@@ -224,13 +191,9 @@ class ReferralWithdrawalItem(Base):
     __tablename__ = "referral_withdrawal_items"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-
     withdrawal_id: Mapped[int] = mapped_column(
-        ForeignKey("referral_withdrawals.id"),
-        index=True,
+        ForeignKey("referral_withdrawals.id"), index=True
     )
-
     earning_id: Mapped[int] = mapped_column(
-        ForeignKey("referral_earnings.id"),
-        index=True,
+        ForeignKey("referral_earnings.id"), index=True
     )
