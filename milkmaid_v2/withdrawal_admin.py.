@@ -1,0 +1,297 @@
+
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+
+from sqlalchemy import select
+
+from config import settings
+from database import SessionLocal
+from models import (
+    Member,
+    ReferralEarning,
+    ReferralWithdrawal,
+    ReferralWithdrawalItem,
+)
+
+
+def authorized(user_id: int) -> bool:
+    return user_id == settings.OWNER_ID
+
+
+async def withdrawals_handler(update, context):
+    if not authorized(update.effective_user.id):
+        await update.effective_message.reply_text("⛔ Access denied.")
+        return
+
+    async with SessionLocal() as session:
+        result = await session.execute(
+            select(ReferralWithdrawal, Member.telegram_id)
+            .join(
+                Member,
+                ReferralWithdrawal.member_id == Member.id,
+            )
+            .where(
+                ReferralWithdrawal.status.in_(["pending", "approved"])
+            )
+            .order_by(ReferralWithdrawal.requested_at.asc())
+        )
+
+        records = result.all()
+
+    if not records:
+        await update.effective_message.reply_text(
+            "No outstanding withdrawal requests."
+        )
+        return
+
+    lines = ["❤️ WITHDRAWAL REQUESTS\n"]
+
+    for withdrawal, telegram_id in records:
+        lines.append(
+            f"Request ID: {withdrawal.id}\n"
+            f"Member: {telegram_id}\n"
+            f"Stars: {withdrawal.stars_amount}\n"
+            f"ZAR: {withdrawal.zar_amount or 'Not set'}\n"
+            f"Status: {withdrawal.status}\n"
+        )
+
+    await update.effective_message.reply_text(
+        "\n".join(lines)
+    )
+
+
+async def approve_withdrawal_handler(update, context):
+    if not authorized(update.effective_user.id):
+        await update.effective_message.reply_text("⛔ Access denied.")
+        return
+
+    if len(context.args) != 2:
+        await update.effective_message.reply_text(
+            "Usage: /approve_withdrawal ID ZAR_AMOUNT\n"
+            "Example: /approve_withdrawal 12 150.00"
+        )
+        return
+
+    try:
+        withdrawal_id = int(context.args[0])
+        zar_amount = Decimal(context.args[1])
+
+        if withdrawal_id <= 0 or not zar_amount.is_finite() or zar_amount <= 0:
+            raise ValueError
+
+        zar_amount = zar_amount.quantize(Decimal("0.01"))
+
+    except (ValueError, InvalidOperation):
+        await update.effective_message.reply_text(
+            "Please provide a valid request ID and positive ZAR amount."
+        )
+        return
+
+    async with SessionLocal() as session:
+        async with session.begin():
+            result = await session.execute(
+                select(ReferralWithdrawal)
+                .where(ReferralWithdrawal.id == withdrawal_id)
+                .with_for_update()
+            )
+
+            withdrawal = result.scalar_one_or_none()
+
+            if withdrawal is None:
+                message = "Withdrawal request not found."
+
+            elif withdrawal.status != "pending":
+                message = (
+                    f"Cannot approve this request. "
+                    f"Current status: {withdrawal.status}"
+                )
+
+            else:
+                withdrawal.zar_amount = zar_amount
+                withdrawal.status = "approved"
+                withdrawal.reviewed_at = datetime.now(timezone.utc)
+
+                message = (
+                    f"Withdrawal #{withdrawal.id} approved.\n"
+                    f"Amount: R{zar_amount:.2f}\n"
+                    "You must still send the payment and confirm it."
+                )
+
+    await update.effective_message.reply_text(message)
+
+
+async def reject_withdrawal_handler(update, context):
+    if not authorized(update.effective_user.id):
+        await update.effective_message.reply_text("⛔ Access denied.")
+        return
+
+    if not context.args:
+        await update.effective_message.reply_text(
+            "Usage: /reject_withdrawal ID reason"
+        )
+        return
+
+    try:
+        withdrawal_id = int(context.args[0])
+
+        if withdrawal_id <= 0:
+            raise ValueError
+
+    except ValueError:
+        await update.effective_message.reply_text(
+            "Please provide a valid withdrawal ID."
+        )
+        return
+
+    reason = " ".join(context.args[1:]).strip() or "No reason provided."
+
+    async with SessionLocal() as session:
+        async with session.begin():
+            result = await session.execute(
+                select(ReferralWithdrawal)
+                .where(ReferralWithdrawal.id == withdrawal_id)
+                .with_for_update()
+            )
+
+            withdrawal = result.scalar_one_or_none()
+
+            if withdrawal is None:
+                message = "Withdrawal request not found."
+
+            elif withdrawal.status not in ("pending", "approved"):
+                message = (
+                    f"Cannot reject this request. "
+                    f"Current status: {withdrawal.status}"
+                )
+
+            else:
+                items_result = await session.execute(
+                    select(ReferralWithdrawalItem)
+                    .where(
+                        ReferralWithdrawalItem.withdrawal_id
+                        == withdrawal.id
+                    )
+                )
+
+                items = items_result.scalars().all()
+
+                for item in items:
+                    earning_result = await session.execute(
+                        select(ReferralEarning)
+                        .where(
+                            ReferralEarning.id == item.earning_id
+                        )
+                        .with_for_update()
+                    )
+
+                    earning = earning_result.scalar_one_or_none()
+
+                    if earning and earning.status == "reserved":
+                        earning.status = "pending"
+
+                withdrawal.status = "rejected"
+                withdrawal.admin_note = reason
+                withdrawal.reviewed_at = datetime.now(timezone.utc)
+
+                message = (
+                    f"Withdrawal #{withdrawal.id} rejected.\n"
+                    "Reserved Stars have been returned to the member's "
+                    "available balance."
+                )
+
+    await update.effective_message.reply_text(message)
+
+
+async def paid_withdrawal_handler(update, context):
+    if not authorized(update.effective_user.id):
+        await update.effective_message.reply_text("⛔ Access denied.")
+        return
+
+    if len(context.args) != 2:
+        await update.effective_message.reply_text(
+            "Usage: /paid_withdrawal ID PAYMENT_REFERENCE"
+        )
+        return
+
+    try:
+        withdrawal_id = int(context.args[0])
+
+        if withdrawal_id <= 0:
+            raise ValueError
+
+    except ValueError:
+        await update.effective_message.reply_text(
+            "Please provide a valid withdrawal ID."
+        )
+        return
+
+    payment_reference = context.args[1].strip()
+
+    if not payment_reference:
+        await update.effective_message.reply_text(
+            "A payment reference is required."
+        )
+        return
+
+    async with SessionLocal() as session:
+        async with session.begin():
+            result = await session.execute(
+                select(ReferralWithdrawal)
+                .where(ReferralWithdrawal.id == withdrawal_id)
+                .with_for_update()
+            )
+
+            withdrawal = result.scalar_one_or_none()
+
+            if withdrawal is None:
+                message = "Withdrawal request not found."
+
+            elif withdrawal.status != "approved":
+                message = (
+                    "Only approved withdrawals can be marked as paid."
+                )
+
+            elif withdrawal.zar_amount is None:
+                message = "This withdrawal has no approved ZAR amount."
+
+            else:
+                items_result = await session.execute(
+                    select(ReferralWithdrawalItem)
+                    .where(
+                        ReferralWithdrawalItem.withdrawal_id
+                        == withdrawal.id
+                    )
+                )
+
+                items = items_result.scalars().all()
+
+                for item in items:
+                    earning_result = await session.execute(
+                        select(ReferralEarning)
+                        .where(
+                            ReferralEarning.id == item.earning_id
+                        )
+                        .with_for_update()
+                    )
+
+                    earning = earning_result.scalar_one_or_none()
+
+                    if earning is None or earning.status != "reserved":
+                        raise ValueError(
+                            "Withdrawal earnings are not reserved correctly."
+                        )
+
+                    earning.status = "paid_out"
+
+                withdrawal.status = "paid"
+                withdrawal.payment_reference = payment_reference
+                withdrawal.paid_at = datetime.now(timezone.utc)
+
+                message = (
+                    f"❤️ Withdrawal #{withdrawal.id} marked as paid.\n"
+                    f"Amount: R{withdrawal.zar_amount:.2f}\n"
+                    f"Stars settled: {withdrawal.stars_amount}\n"
+                    f"Reference: {payment_reference}"
+                )
+
+    await update.effective_message.reply_text(message)
