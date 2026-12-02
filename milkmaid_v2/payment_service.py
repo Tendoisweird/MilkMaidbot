@@ -1,4 +1,5 @@
 
+import logging
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
@@ -6,6 +7,10 @@ from sqlalchemy import select
 from config import settings
 from database import SessionLocal
 from models import Member, Payment, Subscription
+from referral_service import record_referral_commission
+
+
+logger = logging.getLogger(__name__)
 
 
 async def process_star_payment(
@@ -85,5 +90,15 @@ async def process_star_payment(
 
         session.add_all([payment, subscription])
         await session.commit()
+        payment_id = payment.id
 
-        return True
+    # Referral accounting must never undo a successful payment.
+    try:
+        await record_referral_commission(payment_id)
+    except Exception:
+        logger.exception(
+            "Could not record referral commission for payment %s",
+            payment_id,
+        )
+
+    return True
