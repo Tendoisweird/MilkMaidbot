@@ -1,0 +1,39 @@
+
+name: MILK MAID Tests
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run tests
+        env:
+          BOT_TOKEN: "123456:TEST_TOKEN"
+          OWNER_ID: "12345"
+          DATABASE_URL: "sqlite+aiosqlite:///./test.db"
+          SUBSCRIPTION_7_DAY_STARS: "100"
+          SUBSCRIPTION_30_DAY_STARS: "300"
+        run: |
+          pip install aiosqlite
+          pytest -v
