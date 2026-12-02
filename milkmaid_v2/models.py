@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    Numeric,
     String,
     Text,
 )
@@ -153,4 +154,70 @@ class ReferralEarning(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=utc_now,
+    )
+
+
+class ReferralWithdrawal(Base):
+    __tablename__ = "referral_withdrawals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id"),
+        index=True,
+    )
+
+    stars_amount: Mapped[int] = mapped_column(Integer)
+
+    zar_amount: Mapped[float | None] = mapped_column(
+        Numeric(12, 2),
+        nullable=True,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default="pending",
+        index=True,
+    )
+
+    payment_reference: Mapped[str | None] = mapped_column(
+        String(150),
+        nullable=True,
+    )
+
+    admin_note: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+    )
+
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    paid_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+
+class ReferralWithdrawalItem(Base):
+    __tablename__ = "referral_withdrawal_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    withdrawal_id: Mapped[int] = mapped_column(
+        ForeignKey("referral_withdrawals.id"),
+        index=True,
+    )
+
+    earning_id: Mapped[int] = mapped_column(
+        ForeignKey("referral_earnings.id"),
+        unique=True,
+        index=True,
     )
