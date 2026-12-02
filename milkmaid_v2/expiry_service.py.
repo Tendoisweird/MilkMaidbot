@@ -4,21 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 
 from database import SessionLocal
-from models import Subscription
-
-
-async def get_expired_subscriptions():
-    now = datetime.now(timezone.utc)
-
-    async with SessionLocal() as session:
-        result = await session.execute(
-            select(Subscription).where(
-                Subscription.is_active.is_(True),
-                Subscription.expires_at <= now,
-            )
-        )
-
-        return result.scalars().all()
+from models import Subscription, Member
 
 
 async def deactivate_expired_subscriptions():
@@ -26,17 +12,21 @@ async def deactivate_expired_subscriptions():
 
     async with SessionLocal() as session:
         result = await session.execute(
-            select(Subscription).where(
+            select(Subscription, Member.telegram_id)
+            .join(Member, Subscription.member_id == Member.id)
+            .where(
                 Subscription.is_active.is_(True),
                 Subscription.expires_at <= now,
             )
         )
 
-        expired = result.scalars().all()
+        expired = result.all()
+        telegram_ids = []
 
-        for subscription in expired:
+        for subscription, telegram_id in expired:
             subscription.is_active = False
+            telegram_ids.append(telegram_id)
 
         await session.commit()
 
-        return len(expired)
+        return telegram_ids
