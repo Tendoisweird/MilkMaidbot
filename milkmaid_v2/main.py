@@ -25,6 +25,10 @@ from member_admin import (
     stats_handler,
     member_handler,
 )
+from payment_admin import (
+    payments_handler,
+    revenue_handler,
+)
 
 
 logging.basicConfig(
@@ -70,33 +74,16 @@ def main():
         .build()
     )
 
-    application.add_handler(
-        CommandHandler("start", start_handler)
-    )
+    application.add_handler(CommandHandler("start", start_handler))
+    application.add_handler(CommandHandler("admin", admin_handler))
+    application.add_handler(CommandHandler("subscribers", subscribers_handler))
+    application.add_handler(CommandHandler("stats", stats_handler))
+    application.add_handler(CommandHandler("member", member_handler))
+    application.add_handler(CommandHandler("payments", payments_handler))
+    application.add_handler(CommandHandler("revenue", revenue_handler))
 
-    application.add_handler(
-        CommandHandler("admin", admin_handler)
-    )
-
-    application.add_handler(
-        CommandHandler("subscribers", subscribers_handler)
-    )
-
-    application.add_handler(
-        CommandHandler("stats", stats_handler)
-    )
-
-    application.add_handler(
-        CommandHandler("member", member_handler)
-    )
-
-    application.add_handler(
-        CallbackQueryHandler(menu_callback)
-    )
-
-    application.add_handler(
-        PreCheckoutQueryHandler(precheckout_handler)
-    )
+    application.add_handler(CallbackQueryHandler(menu_callback))
+    application.add_handler(PreCheckoutQueryHandler(precheckout_handler))
 
     application.add_handler(
         MessageHandler(
@@ -106,7 +93,6 @@ def main():
     )
 
     logger.info("MILK MAID bot is starting")
-
     application.run_polling()
 
 
