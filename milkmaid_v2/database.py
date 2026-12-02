@@ -26,6 +26,8 @@ SessionLocal = async_sessionmaker(
 
 
 async def init_database():
+    import models  # Register all database models
+
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
 
