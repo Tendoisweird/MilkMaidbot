@@ -46,9 +46,7 @@ class Subscription(Base):
         ForeignKey("members.id"), index=True
     )
     package_days: Mapped[int] = mapped_column(Integer)
-    starts_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True)
-    )
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), index=True
     )
@@ -99,4 +97,60 @@ class WalletTransaction(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
+    )
+
+
+class Referral(Base):
+    __tablename__ = "referrals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    referrer_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id"),
+        index=True,
+    )
+
+    referred_member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id"),
+        unique=True,
+        index=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+    )
+
+
+class ReferralEarning(Base):
+    __tablename__ = "referral_earnings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    referral_id: Mapped[int] = mapped_column(
+        ForeignKey("referrals.id"),
+        index=True,
+    )
+
+    payment_id: Mapped[int] = mapped_column(
+        ForeignKey("payments.id"),
+        unique=True,
+    )
+
+    amount: Mapped[int] = mapped_column(Integer)
+    currency: Mapped[str] = mapped_column(String(10))
+
+    commission_percent: Mapped[int] = mapped_column(
+        Integer,
+        default=10,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default="pending",
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
     )
