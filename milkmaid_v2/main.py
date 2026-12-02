@@ -19,6 +19,7 @@ from payment_handlers import (
 )
 from expiry_job import check_expired_members
 from reminder_service import send_subscription_reminders
+from admin_handlers import admin_handler
 
 
 logging.basicConfig(
@@ -47,8 +48,7 @@ async def post_init(application):
     )
 
     logger.info("Database initialized successfully")
-    logger.info("Subscription expiry checks scheduled hourly")
-    logger.info("Subscription reminders scheduled hourly")
+    logger.info("Background jobs scheduled")
 
 
 async def post_shutdown(application):
@@ -67,6 +67,10 @@ def main():
 
     application.add_handler(
         CommandHandler("start", start_handler)
+    )
+
+    application.add_handler(
+        CommandHandler("admin", admin_handler)
     )
 
     application.add_handler(
