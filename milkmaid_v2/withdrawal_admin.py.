@@ -1,6 +1,6 @@
 
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from sqlalchemy import select
 
@@ -12,6 +12,9 @@ from models import (
     ReferralWithdrawal,
     ReferralWithdrawalItem,
 )
+
+
+STARS_PER_RAND = Decimal("5")
 
 
 def authorized(user_id: int) -> bool:
@@ -26,16 +29,12 @@ async def withdrawals_handler(update, context):
     async with SessionLocal() as session:
         result = await session.execute(
             select(ReferralWithdrawal, Member.telegram_id)
-            .join(
-                Member,
-                ReferralWithdrawal.member_id == Member.id,
-            )
+            .join(Member, ReferralWithdrawal.member_id == Member.id)
             .where(
                 ReferralWithdrawal.status.in_(["pending", "approved"])
             )
             .order_by(ReferralWithdrawal.requested_at.asc())
         )
-
         records = result.all()
 
     if not records:
@@ -47,17 +46,21 @@ async def withdrawals_handler(update, context):
     lines = ["❤️ WITHDRAWAL REQUESTS\n"]
 
     for withdrawal, telegram_id in records:
+        zar = (
+            f"R{withdrawal.zar_amount:.2f}"
+            if withdrawal.zar_amount is not None
+            else "Not calculated"
+        )
+
         lines.append(
             f"Request ID: {withdrawal.id}\n"
             f"Member: {telegram_id}\n"
             f"Stars: {withdrawal.stars_amount}\n"
-            f"ZAR: {withdrawal.zar_amount or 'Not set'}\n"
+            f"ZAR payout: {zar}\n"
             f"Status: {withdrawal.status}\n"
         )
 
-    await update.effective_message.reply_text(
-        "\n".join(lines)
-    )
+    await update.effective_message.reply_text("\n".join(lines))
 
 
 async def approve_withdrawal_handler(update, context):
@@ -65,25 +68,20 @@ async def approve_withdrawal_handler(update, context):
         await update.effective_message.reply_text("⛔ Access denied.")
         return
 
-    if len(context.args) != 2:
+    if len(context.args) != 1:
         await update.effective_message.reply_text(
-            "Usage: /approve_withdrawal ID ZAR_AMOUNT\n"
-            "Example: /approve_withdrawal 12 150.00"
+            "Usage: /approve_withdrawal ID\n"
+            "Example: /approve_withdrawal 12"
         )
         return
 
     try:
         withdrawal_id = int(context.args[0])
-        zar_amount = Decimal(context.args[1])
-
-        if withdrawal_id <= 0 or not zar_amount.is_finite() or zar_amount <= 0:
+        if withdrawal_id <= 0:
             raise ValueError
-
-        zar_amount = zar_amount.quantize(Decimal("0.01"))
-
-    except (ValueError, InvalidOperation):
+    except ValueError:
         await update.effective_message.reply_text(
-            "Please provide a valid request ID and positive ZAR amount."
+            "Please provide a valid withdrawal ID."
         )
         return
 
@@ -94,7 +92,6 @@ async def approve_withdrawal_handler(update, context):
                 .where(ReferralWithdrawal.id == withdrawal_id)
                 .with_for_update()
             )
-
             withdrawal = result.scalar_one_or_none()
 
             if withdrawal is None:
@@ -107,14 +104,21 @@ async def approve_withdrawal_handler(update, context):
                 )
 
             else:
+                zar_amount = (
+                    Decimal(withdrawal.stars_amount) / STARS_PER_RAND
+                )
+
                 withdrawal.zar_amount = zar_amount
                 withdrawal.status = "approved"
                 withdrawal.reviewed_at = datetime.now(timezone.utc)
 
                 message = (
-                    f"Withdrawal #{withdrawal.id} approved.\n"
-                    f"Amount: R{zar_amount:.2f}\n"
-                    "You must still send the payment and confirm it."
+                    f"❤️ Withdrawal #{withdrawal.id} approved!\n\n"
+                    f"Stars: {withdrawal.stars_amount}\n"
+                    f"ZAR payout: R{zar_amount:.2f}\n\n"
+                    "Send this amount to the member manually.\n"
+                    "After payment, confirm using:\n"
+                    f"/paid_withdrawal {withdrawal.id} REFERENCE"
                 )
 
     await update.effective_message.reply_text(message)
@@ -133,10 +137,8 @@ async def reject_withdrawal_handler(update, context):
 
     try:
         withdrawal_id = int(context.args[0])
-
         if withdrawal_id <= 0:
             raise ValueError
-
     except ValueError:
         await update.effective_message.reply_text(
             "Please provide a valid withdrawal ID."
@@ -152,7 +154,6 @@ async def reject_withdrawal_handler(update, context):
                 .where(ReferralWithdrawal.id == withdrawal_id)
                 .with_for_update()
             )
-
             withdrawal = result.scalar_one_or_none()
 
             if withdrawal is None:
@@ -172,31 +173,32 @@ async def reject_withdrawal_handler(update, context):
                         == withdrawal.id
                     )
                 )
-
                 items = items_result.scalars().all()
 
                 for item in items:
                     earning_result = await session.execute(
                         select(ReferralEarning)
-                        .where(
-                            ReferralEarning.id == item.earning_id
-                        )
+                        .where(ReferralEarning.id == item.earning_id)
                         .with_for_update()
                     )
-
                     earning = earning_result.scalar_one_or_none()
 
-                    if earning and earning.status == "reserved":
-                        earning.status = "pending"
+                    if earning is None or earning.status != "reserved":
+                        raise ValueError(
+                            "Withdrawal earnings are not reserved correctly."
+                        )
+
+                    earning.status = "pending"
 
                 withdrawal.status = "rejected"
                 withdrawal.admin_note = reason
                 withdrawal.reviewed_at = datetime.now(timezone.utc)
+                withdrawal.zar_amount = None
 
                 message = (
                     f"Withdrawal #{withdrawal.id} rejected.\n"
-                    "Reserved Stars have been returned to the member's "
-                    "available balance."
+                    "Reserved Stars have been returned to the "
+                    "member's available balance."
                 )
 
     await update.effective_message.reply_text(message)
@@ -215,10 +217,8 @@ async def paid_withdrawal_handler(update, context):
 
     try:
         withdrawal_id = int(context.args[0])
-
         if withdrawal_id <= 0:
             raise ValueError
-
     except ValueError:
         await update.effective_message.reply_text(
             "Please provide a valid withdrawal ID."
@@ -240,7 +240,6 @@ async def paid_withdrawal_handler(update, context):
                 .where(ReferralWithdrawal.id == withdrawal_id)
                 .with_for_update()
             )
-
             withdrawal = result.scalar_one_or_none()
 
             if withdrawal is None:
@@ -262,18 +261,19 @@ async def paid_withdrawal_handler(update, context):
                         == withdrawal.id
                     )
                 )
-
                 items = items_result.scalars().all()
+
+                if not items:
+                    raise ValueError(
+                        "No earnings are linked to this withdrawal."
+                    )
 
                 for item in items:
                     earning_result = await session.execute(
                         select(ReferralEarning)
-                        .where(
-                            ReferralEarning.id == item.earning_id
-                        )
+                        .where(ReferralEarning.id == item.earning_id)
                         .with_for_update()
                     )
-
                     earning = earning_result.scalar_one_or_none()
 
                     if earning is None or earning.status != "reserved":
@@ -288,9 +288,9 @@ async def paid_withdrawal_handler(update, context):
                 withdrawal.paid_at = datetime.now(timezone.utc)
 
                 message = (
-                    f"❤️ Withdrawal #{withdrawal.id} marked as paid.\n"
-                    f"Amount: R{withdrawal.zar_amount:.2f}\n"
+                    f"❤️ Withdrawal #{withdrawal.id} marked as paid!\n\n"
                     f"Stars settled: {withdrawal.stars_amount}\n"
+                    f"ZAR paid: R{withdrawal.zar_amount:.2f}\n"
                     f"Reference: {payment_reference}"
                 )
 
