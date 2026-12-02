@@ -18,6 +18,7 @@ from payment_handlers import (
     successful_payment_handler,
 )
 from expiry_job import check_expired_members
+from reminder_service import send_subscription_reminders
 
 
 logging.basicConfig(
@@ -38,8 +39,16 @@ async def post_init(application):
         name="subscription-expiry-check",
     )
 
+    application.job_queue.run_repeating(
+        lambda context: send_subscription_reminders(context.bot),
+        interval=3600,
+        first=30,
+        name="subscription-reminders",
+    )
+
     logger.info("Database initialized successfully")
     logger.info("Subscription expiry checks scheduled hourly")
+    logger.info("Subscription reminders scheduled hourly")
 
 
 async def post_shutdown(application):
