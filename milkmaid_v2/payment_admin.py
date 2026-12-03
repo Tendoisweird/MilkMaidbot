@@ -4,6 +4,7 @@ from sqlalchemy import select, func
 from config import settings
 from database import SessionLocal
 from models import Payment, Member
+from design import brand_message
 
 
 def authorized(user_id):
@@ -12,7 +13,9 @@ def authorized(user_id):
 
 async def payments_handler(update, context):
     if not authorized(update.effective_user.id):
-        await update.effective_message.reply_text("⛔ Access denied.")
+        await update.effective_message.reply_text(
+            brand_message("ACCESS DENIED", "Administrator access only.")
+        )
         return
 
     async with SessionLocal() as session:
@@ -27,30 +30,32 @@ async def payments_handler(update, context):
 
     if not records:
         await update.effective_message.reply_text(
-            "No payment records found."
+            brand_message("RECENT PAYMENTS", "No payment records found.")
         )
         return
 
-    lines = ["💳 RECENT PAYMENTS\n"]
+    lines = []
 
     for payment, telegram_id in records:
         lines.append(
-            f"Member: {telegram_id}\n"
-            f"Amount: {payment.amount} {payment.currency}\n"
-            f"Package: {payment.package_days} days\n"
-            f"Method: {payment.payment_method}\n"
-            f"Status: {payment.status}\n"
-            f"Date: {payment.created_at.strftime('%d %b %Y')}\n"
+            f"MEMBER: {telegram_id}\n"
+            f"AMOUNT: {payment.amount} {payment.currency}\n"
+            f"PACKAGE: {payment.package_days} DAYS\n"
+            f"METHOD: {payment.payment_method}\n"
+            f"STATUS: {payment.status.upper()}\n"
+            f"DATE: {payment.created_at.strftime('%d %b %Y')}"
         )
 
     await update.effective_message.reply_text(
-        "\n".join(lines)
+        brand_message("RECENT PAYMENTS", "\n\n".join(lines))
     )
 
 
 async def revenue_handler(update, context):
     if not authorized(update.effective_user.id):
-        await update.effective_message.reply_text("⛔ Access denied.")
+        await update.effective_message.reply_text(
+            brand_message("ACCESS DENIED", "Administrator access only.")
+        )
         return
 
     async with SessionLocal() as session:
@@ -75,8 +80,10 @@ async def revenue_handler(update, context):
         )
 
     await update.effective_message.reply_text(
-        "📊 PAYMENT REPORT\n\n"
-        f"Successful payments: {total_payments or 0}\n"
-        f"Stars collected: {stars or 0} XTR\n"
-        f"Recorded ZAR payments: R{zar or 0}"
+        brand_message(
+            "PAYMENT REPORT",
+            f"SUCCESSFUL PAYMENTS: {total_payments or 0}\n"
+            f"STARS COLLECTED: {stars or 0} XTR\n"
+            f"RECORDED ZAR PAYMENTS: R{zar or 0}",
+        )
     )
