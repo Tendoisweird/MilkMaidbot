@@ -15,6 +15,8 @@ from content_service import (
     record_content_purchase,
 )
 
+from design import brand_message
+
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +39,10 @@ async def send_subscription_invoice(
     await context.bot.send_invoice(
         chat_id=chat_id,
         title=f"{package_days}-Day Premium Subscription",
-        description=f"Access to Milk Maid for {package_days} days.",
+        description=(
+            f"MILK MAID | Premium membership for "
+            f"{package_days} days."
+        ),
         payload=f"subscription:{package_days}",
         provider_token="",
         currency="XTR",
@@ -64,7 +69,11 @@ async def send_content_invoice(
     if await member_owns_content(telegram_id, item_id):
         await context.bot.send_message(
             chat_id=chat_id,
-            text="You already own this content. Sending it to you now.",
+            text=brand_message(
+                "ALREADY PURCHASED",
+                "You already own this content. "
+                "Your permanent access is being restored.",
+            ),
         )
         await send_purchased_content(
             chat_id, context, item
@@ -74,7 +83,9 @@ async def send_content_invoice(
     await context.bot.send_invoice(
         chat_id=chat_id,
         title=item.title[:32],
-        description=(item.description or item.title)[:255],
+        description=(
+            f"MILK MAID | {item.description or item.title}"
+        )[:255],
         payload=f"content:{item.id}",
         provider_token="",
         currency="XTR",
@@ -92,10 +103,15 @@ async def send_purchased_content(
     context: ContextTypes.DEFAULT_TYPE,
     item,
 ):
-    caption = item.title
+    caption = brand_message(
+        "YOUR PURCHASED CONTENT",
+        item.title,
+    )
 
     if item.description:
         caption += "\n\n" + item.description
+
+    caption += "\n\nPERMANENT ACCESS — THIS CONTENT IS YOURS."
 
     if item.content_type == "video":
         await context.bot.send_video(
@@ -197,9 +213,11 @@ async def successful_payment_handler(
 
             if not processed:
                 await message.reply_text(
-                    "This purchase was already recorded. "
-                    "If you own this item, use the content menu "
-                    "to access it again."
+                    brand_message(
+                        "PURCHASE ALREADY RECORDED",
+                        "If you own this item, use the content "
+                        "menu to access it again.",
+                    )
                 )
                 return
 
@@ -209,8 +227,10 @@ async def successful_payment_handler(
                 raise ValueError("Purchased content is unavailable.")
 
             await message.reply_text(
-                "❤️ Payment successful! This content is now yours "
-                "permanently."
+                brand_message(
+                    "PAYMENT SUCCESSFUL",
+                    "This content is now yours permanently.",
+                )
             )
 
             await send_purchased_content(
@@ -234,7 +254,10 @@ async def successful_payment_handler(
 
         if not processed:
             await message.reply_text(
-                "This payment has already been processed."
+                brand_message(
+                    "PAYMENT ALREADY PROCESSED",
+                    "This payment has already been processed.",
+                )
             )
             return
 
@@ -242,9 +265,12 @@ async def successful_payment_handler(
         logger.exception("Could not process successful Telegram payment")
 
         await message.reply_text(
-            "Your payment was received, but activation needs assistance. "
-            "Please contact the administrator with your Telegram payment "
-            "receipt. Do not pay again."
+            brand_message(
+                "PAYMENT SUPPORT",
+                "Your payment was received, but activation needs "
+                "assistance. Please contact the administrator with "
+                "your Telegram payment receipt. Do not pay again.",
+            )
         )
         return
 
@@ -262,18 +288,24 @@ async def successful_payment_handler(
         )
 
         await message.reply_text(
-            "❤️ Payment successful! Your subscription is active.\n\n"
-            f"Package: {package_days} days\n\n"
-            "Your private channel invitation:\n"
-            f"{invite_link}\n\n"
-            "This invitation is single-use and expires with your subscription."
+            brand_message(
+                "SUBSCRIPTION ACTIVE",
+                f"Package: {package_days} days\n\n"
+                "Your private channel invitation:\n"
+                f"{invite_link}\n\n"
+                "This invitation is single-use and expires "
+                "with your subscription.",
+            )
         )
 
     except Exception:
         logger.exception("Payment succeeded but channel invitation failed")
 
         await message.reply_text(
-            "Your payment was successful and your subscription is active, "
-            "but we could not create your channel invitation. "
-            "Please contact the administrator. Do not pay again."
+            brand_message(
+                "SUBSCRIPTION ACTIVE",
+                "Your payment was successful, but we could not "
+                "create your channel invitation. Please contact "
+                "the administrator. Do not pay again.",
+            )
         )
