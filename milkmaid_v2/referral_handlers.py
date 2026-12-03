@@ -129,6 +129,12 @@ async def referral_handler(update, context):
         ],
         [
             InlineKeyboardButton(
+                "SUPPORT MILK MAID",
+                callback_data="tip:start",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
                 "HELP & INFORMATION",
                 callback_data="referral:help",
             ),
