@@ -13,6 +13,7 @@ from models import (
     ReferralWithdrawalItem,
 )
 from withdrawal_notification_service import notify_withdrawal_status
+from design import brand_message
 
 
 STARS_PER_RAND = Decimal("5")
@@ -24,7 +25,9 @@ def authorized(user_id: int) -> bool:
 
 async def withdrawals_handler(update, context):
     if not authorized(update.effective_user.id):
-        await update.effective_message.reply_text("⛔ Access denied.")
+        await update.effective_message.reply_text(
+            brand_message("ACCESS DENIED", "Administrator access only.")
+        )
         return
 
     async with SessionLocal() as session:
@@ -40,11 +43,14 @@ async def withdrawals_handler(update, context):
 
     if not records:
         await update.effective_message.reply_text(
-            "No outstanding withdrawal requests."
+            brand_message(
+                "WITHDRAWAL REQUESTS",
+                "There are no outstanding withdrawal requests.",
+            )
         )
         return
 
-    lines = ["❤️ WITHDRAWAL REQUESTS\n"]
+    lines = []
 
     for withdrawal, telegram_id in records:
         zar = (
@@ -54,25 +60,32 @@ async def withdrawals_handler(update, context):
         )
 
         lines.append(
-            f"Request ID: {withdrawal.id}\n"
+            f"REQUEST #{withdrawal.id}\n"
             f"Member: {telegram_id}\n"
             f"Stars: {withdrawal.stars_amount}\n"
             f"ZAR payout: {zar}\n"
-            f"Status: {withdrawal.status}\n"
+            f"Status: {withdrawal.status.upper()}"
         )
 
-    await update.effective_message.reply_text("\n".join(lines))
+    await update.effective_message.reply_text(
+        brand_message("WITHDRAWAL REQUESTS", "\n\n".join(lines))
+    )
 
 
 async def approve_withdrawal_handler(update, context):
     if not authorized(update.effective_user.id):
-        await update.effective_message.reply_text("⛔ Access denied.")
+        await update.effective_message.reply_text(
+            brand_message("ACCESS DENIED", "Administrator access only.")
+        )
         return
 
     if len(context.args) != 1:
         await update.effective_message.reply_text(
-            "Usage: /approve_withdrawal ID\n"
-            "Example: /approve_withdrawal 12"
+            brand_message(
+                "APPROVE WITHDRAWAL",
+                "Usage: /approve_withdrawal ID\n"
+                "Example: /approve_withdrawal 12",
+            )
         )
         return
 
@@ -82,7 +95,7 @@ async def approve_withdrawal_handler(update, context):
             raise ValueError
     except ValueError:
         await update.effective_message.reply_text(
-            "Please provide a valid withdrawal ID."
+            brand_message("INVALID ID", "Enter a valid withdrawal ID.")
         )
         return
 
@@ -100,7 +113,7 @@ async def approve_withdrawal_handler(update, context):
                 approved = False
             elif withdrawal.status != "pending":
                 message = (
-                    f"Cannot approve this request. "
+                    "This request cannot be approved.\n"
                     f"Current status: {withdrawal.status}"
                 )
                 approved = False
@@ -114,7 +127,7 @@ async def approve_withdrawal_handler(update, context):
                 withdrawal.reviewed_at = datetime.now(timezone.utc)
 
                 message = (
-                    f"❤️ Withdrawal #{withdrawal.id} approved!\n\n"
+                    f"WITHDRAWAL #{withdrawal.id} APPROVED\n\n"
                     f"Stars: {withdrawal.stars_amount}\n"
                     f"ZAR payout: R{zar_amount:.2f}\n\n"
                     "Send this amount manually.\n"
@@ -123,7 +136,9 @@ async def approve_withdrawal_handler(update, context):
                 )
                 approved = True
 
-    await update.effective_message.reply_text(message)
+    await update.effective_message.reply_text(
+        brand_message("WITHDRAWAL APPROVAL", message)
+    )
 
     if approved:
         await notify_withdrawal_status(
@@ -134,12 +149,17 @@ async def approve_withdrawal_handler(update, context):
 
 async def reject_withdrawal_handler(update, context):
     if not authorized(update.effective_user.id):
-        await update.effective_message.reply_text("⛔ Access denied.")
+        await update.effective_message.reply_text(
+            brand_message("ACCESS DENIED", "Administrator access only.")
+        )
         return
 
     if not context.args:
         await update.effective_message.reply_text(
-            "Usage: /reject_withdrawal ID reason"
+            brand_message(
+                "REJECT WITHDRAWAL",
+                "Usage: /reject_withdrawal ID reason",
+            )
         )
         return
 
@@ -149,7 +169,7 @@ async def reject_withdrawal_handler(update, context):
             raise ValueError
     except ValueError:
         await update.effective_message.reply_text(
-            "Please provide a valid withdrawal ID."
+            brand_message("INVALID ID", "Enter a valid withdrawal ID.")
         )
         return
 
@@ -170,7 +190,7 @@ async def reject_withdrawal_handler(update, context):
 
             elif withdrawal.status not in ("pending", "approved"):
                 message = (
-                    f"Cannot reject this request. "
+                    "This request cannot be rejected.\n"
                     f"Current status: {withdrawal.status}"
                 )
 
@@ -207,13 +227,15 @@ async def reject_withdrawal_handler(update, context):
                 withdrawal.zar_amount = None
 
                 message = (
-                    f"Withdrawal #{withdrawal.id} rejected.\n"
+                    f"WITHDRAWAL #{withdrawal.id} REJECTED\n\n"
                     "Reserved Stars have been returned to the "
                     "member's available balance."
                 )
                 rejected = True
 
-    await update.effective_message.reply_text(message)
+    await update.effective_message.reply_text(
+        brand_message("WITHDRAWAL REJECTION", message)
+    )
 
     if rejected:
         await notify_withdrawal_status(
@@ -224,12 +246,17 @@ async def reject_withdrawal_handler(update, context):
 
 async def paid_withdrawal_handler(update, context):
     if not authorized(update.effective_user.id):
-        await update.effective_message.reply_text("⛔ Access denied.")
+        await update.effective_message.reply_text(
+            brand_message("ACCESS DENIED", "Administrator access only.")
+        )
         return
 
     if len(context.args) != 2:
         await update.effective_message.reply_text(
-            "Usage: /paid_withdrawal ID PAYMENT_REFERENCE"
+            brand_message(
+                "MARK WITHDRAWAL AS PAID",
+                "Usage: /paid_withdrawal ID PAYMENT_REFERENCE",
+            )
         )
         return
 
@@ -239,7 +266,7 @@ async def paid_withdrawal_handler(update, context):
             raise ValueError
     except ValueError:
         await update.effective_message.reply_text(
-            "Please provide a valid withdrawal ID."
+            brand_message("INVALID ID", "Enter a valid withdrawal ID.")
         )
         return
 
@@ -247,7 +274,10 @@ async def paid_withdrawal_handler(update, context):
 
     if not payment_reference:
         await update.effective_message.reply_text(
-            "A payment reference is required."
+            brand_message(
+                "MISSING REFERENCE",
+                "A payment reference is required.",
+            )
         )
         return
 
@@ -266,9 +296,7 @@ async def paid_withdrawal_handler(update, context):
                 message = "Withdrawal request not found."
 
             elif withdrawal.status != "approved":
-                message = (
-                    "Only approved withdrawals can be marked as paid."
-                )
+                message = "Only approved withdrawals can be marked as paid."
 
             elif withdrawal.zar_amount is None:
                 message = "This withdrawal has no approved ZAR amount."
@@ -310,14 +338,16 @@ async def paid_withdrawal_handler(update, context):
                 withdrawal.paid_at = datetime.now(timezone.utc)
 
                 message = (
-                    f"❤️ Withdrawal #{withdrawal.id} marked as paid!\n\n"
+                    f"WITHDRAWAL #{withdrawal.id} MARKED AS PAID\n\n"
                     f"Stars settled: {withdrawal.stars_amount}\n"
                     f"ZAR paid: R{withdrawal.zar_amount:.2f}\n"
                     f"Reference: {payment_reference}"
                 )
                 paid = True
 
-    await update.effective_message.reply_text(message)
+    await update.effective_message.reply_text(
+        brand_message("PAYMENT CONFIRMATION", message)
+    )
 
     if paid:
         await notify_withdrawal_status(
