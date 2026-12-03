@@ -6,6 +6,7 @@ from sqlalchemy import select, func
 from config import settings
 from database import SessionLocal
 from models import Member, Subscription
+from design import brand_message
 
 
 def authorized(user_id):
@@ -14,7 +15,9 @@ def authorized(user_id):
 
 async def subscribers_handler(update, context):
     if not authorized(update.effective_user.id):
-        await update.effective_message.reply_text("⛔ Access denied.")
+        await update.effective_message.reply_text(
+            brand_message("ACCESS DENIED", "Administrator access only.")
+        )
         return
 
     async with SessionLocal() as session:
@@ -27,31 +30,32 @@ async def subscribers_handler(update, context):
 
     if not members:
         await update.effective_message.reply_text(
-            "No registered members yet."
+            brand_message("LATEST MEMBERS", "No registered members yet.")
         )
         return
 
-    lines = ["❤️ LATEST MEMBERS\n"]
+    lines = []
 
     for member in members:
         name = member.first_name or "Unknown"
-        username = (
-            f"@{member.username}"
-            if member.username else "No username"
-        )
+        username = f"@{member.username}" if member.username else "No username"
 
         lines.append(
             f"ID: {member.telegram_id}\n"
             f"Name: {name}\n"
-            f"Username: {username}\n"
+            f"Username: {username}"
         )
 
-    await update.effective_message.reply_text("\n".join(lines))
+    await update.effective_message.reply_text(
+        brand_message("LATEST MEMBERS", "\n\n".join(lines))
+    )
 
 
 async def stats_handler(update, context):
     if not authorized(update.effective_user.id):
-        await update.effective_message.reply_text("⛔ Access denied.")
+        await update.effective_message.reply_text(
+            brand_message("ACCESS DENIED", "Administrator access only.")
+        )
         return
 
     now = datetime.now(timezone.utc)
@@ -75,21 +79,25 @@ async def stats_handler(update, context):
         )
 
     await update.effective_message.reply_text(
-        "📊 MILK MAID STATISTICS\n\n"
-        f"Registered members: {total or 0}\n"
-        f"Active subscriptions: {active or 0}\n"
-        f"Blocked members: {blocked or 0}"
+        brand_message(
+            "MILK MAID STATISTICS",
+            f"REGISTERED MEMBERS: {total or 0}\n"
+            f"ACTIVE SUBSCRIPTIONS: {active or 0}\n"
+            f"BLOCKED MEMBERS: {blocked or 0}",
+        )
     )
 
 
 async def member_handler(update, context):
     if not authorized(update.effective_user.id):
-        await update.effective_message.reply_text("⛔ Access denied.")
+        await update.effective_message.reply_text(
+            brand_message("ACCESS DENIED", "Administrator access only.")
+        )
         return
 
     if not context.args:
         await update.effective_message.reply_text(
-            "Usage: /member TELEGRAM_ID"
+            brand_message("MEMBER LOOKUP", "Usage: /member TELEGRAM_ID")
         )
         return
 
@@ -97,21 +105,19 @@ async def member_handler(update, context):
         telegram_id = int(context.args[0])
     except ValueError:
         await update.effective_message.reply_text(
-            "Please provide a valid Telegram ID."
+            brand_message("INVALID ID", "Please provide a valid Telegram ID.")
         )
         return
 
     async with SessionLocal() as session:
         result = await session.execute(
-            select(Member).where(
-                Member.telegram_id == telegram_id
-            )
+            select(Member).where(Member.telegram_id == telegram_id)
         )
         member = result.scalar_one_or_none()
 
         if member is None:
             await update.effective_message.reply_text(
-                "Member not found."
+                brand_message("MEMBER LOOKUP", "Member not found.")
             )
             return
 
@@ -123,12 +129,10 @@ async def member_handler(update, context):
         subscriptions = result.scalars().all()
 
         lines = [
-            "👤 MEMBER DETAILS",
-            "",
-            f"Telegram ID: {member.telegram_id}",
-            f"Name: {member.first_name or 'Unknown'}",
-            f"Username: @{member.username or 'None'}",
-            f"Blocked: {'Yes' if member.is_blocked else 'No'}",
+            f"TELEGRAM ID: {member.telegram_id}",
+            f"NAME: {member.first_name or 'Unknown'}",
+            f"USERNAME: @{member.username or 'None'}",
+            f"BLOCKED: {'YES' if member.is_blocked else 'NO'}",
             "",
             "SUBSCRIPTION HISTORY",
         ]
@@ -148,11 +152,11 @@ async def member_handler(update, context):
             )
 
             lines.append(
-                f"{subscription.package_days} days | "
-                f"{'Active' if active else 'Inactive'}\n"
-                f"Expires: {expiry.strftime('%d %b %Y %H:%M UTC')}"
+                f"{subscription.package_days} DAYS — "
+                f"{'ACTIVE' if active else 'INACTIVE'}\n"
+                f"EXPIRES: {expiry.strftime('%d %b %Y %H:%M UTC')}"
             )
 
     await update.effective_message.reply_text(
-        "\n".join(lines)
+        brand_message("MEMBER DETAILS", "\n\n".join(lines))
     )
