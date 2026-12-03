@@ -9,8 +9,10 @@ from database import SessionLocal
 from models import (
     Member,
     ReferralEarning,
+    ReferralMonthlyBonus,
     ReferralWithdrawal,
     ReferralWithdrawalItem,
+    ReferralWithdrawalBonusItem,
 )
 from withdrawal_notification_service import notify_withdrawal_status
 from design import brand_message
@@ -34,9 +36,7 @@ async def withdrawals_handler(update, context):
         result = await session.execute(
             select(ReferralWithdrawal, Member.telegram_id)
             .join(Member, ReferralWithdrawal.member_id == Member.id)
-            .where(
-                ReferralWithdrawal.status.in_(["pending", "approved"])
-            )
+            .where(ReferralWithdrawal.status.in_(["pending", "approved"]))
             .order_by(ReferralWithdrawal.requested_at.asc())
         )
         records = result.all()
@@ -58,7 +58,6 @@ async def withdrawals_handler(update, context):
             if withdrawal.zar_amount is not None
             else "Not calculated"
         )
-
         lines.append(
             f"REQUEST #{withdrawal.id}\n"
             f"Member: {telegram_id}\n"
@@ -121,7 +120,6 @@ async def approve_withdrawal_handler(update, context):
                 zar_amount = (
                     Decimal(withdrawal.stars_amount) / STARS_PER_RAND
                 )
-
                 withdrawal.zar_amount = zar_amount
                 withdrawal.status = "approved"
                 withdrawal.reviewed_at = datetime.now(timezone.utc)
@@ -141,10 +139,7 @@ async def approve_withdrawal_handler(update, context):
     )
 
     if approved:
-        await notify_withdrawal_status(
-            context.bot,
-            withdrawal_id,
-        )
+        await notify_withdrawal_status(context.bot, withdrawal_id)
 
 
 async def reject_withdrawal_handler(update, context):
@@ -187,19 +182,15 @@ async def reject_withdrawal_handler(update, context):
 
             if withdrawal is None:
                 message = "Withdrawal request not found."
-
             elif withdrawal.status not in ("pending", "approved"):
                 message = (
                     "This request cannot be rejected.\n"
                     f"Current status: {withdrawal.status}"
                 )
-
             else:
                 items_result = await session.execute(
-                    select(ReferralWithdrawalItem)
-                    .where(
-                        ReferralWithdrawalItem.withdrawal_id
-                        == withdrawal.id
+                    select(ReferralWithdrawalItem).where(
+                        ReferralWithdrawalItem.withdrawal_id == withdrawal.id
                     )
                 )
                 items = items_result.scalars().all()
@@ -207,9 +198,7 @@ async def reject_withdrawal_handler(update, context):
                 for item in items:
                     earning_result = await session.execute(
                         select(ReferralEarning)
-                        .where(
-                            ReferralEarning.id == item.earning_id
-                        )
+                        .where(ReferralEarning.id == item.earning_id)
                         .with_for_update()
                     )
                     earning = earning_result.scalar_one_or_none()
@@ -218,8 +207,29 @@ async def reject_withdrawal_handler(update, context):
                         raise ValueError(
                             "Withdrawal earnings are not reserved correctly."
                         )
-
                     earning.status = "pending"
+
+                bonus_items_result = await session.execute(
+                    select(ReferralWithdrawalBonusItem).where(
+                        ReferralWithdrawalBonusItem.withdrawal_id
+                        == withdrawal.id
+                    )
+                )
+                bonus_items = bonus_items_result.scalars().all()
+
+                for item in bonus_items:
+                    bonus_result = await session.execute(
+                        select(ReferralMonthlyBonus)
+                        .where(ReferralMonthlyBonus.id == item.bonus_id)
+                        .with_for_update()
+                    )
+                    bonus = bonus_result.scalar_one_or_none()
+
+                    if bonus is None or bonus.status != "reserved":
+                        raise ValueError(
+                            "Withdrawal bonus is not reserved correctly."
+                        )
+                    bonus.status = "pending"
 
                 withdrawal.status = "rejected"
                 withdrawal.admin_note = reason
@@ -228,8 +238,8 @@ async def reject_withdrawal_handler(update, context):
 
                 message = (
                     f"WITHDRAWAL #{withdrawal.id} REJECTED\n\n"
-                    "Reserved Stars have been returned to the "
-                    "member's available balance."
+                    "Reserved referral earnings and bonus Stars have "
+                    "been returned to the member's available balance."
                 )
                 rejected = True
 
@@ -238,10 +248,7 @@ async def reject_withdrawal_handler(update, context):
     )
 
     if rejected:
-        await notify_withdrawal_status(
-            context.bot,
-            withdrawal_id,
-        )
+        await notify_withdrawal_status(context.bot, withdrawal_id)
 
 
 async def paid_withdrawal_handler(update, context):
@@ -294,34 +301,35 @@ async def paid_withdrawal_handler(update, context):
 
             if withdrawal is None:
                 message = "Withdrawal request not found."
-
             elif withdrawal.status != "approved":
                 message = "Only approved withdrawals can be marked as paid."
-
             elif withdrawal.zar_amount is None:
                 message = "This withdrawal has no approved ZAR amount."
-
             else:
                 items_result = await session.execute(
-                    select(ReferralWithdrawalItem)
-                    .where(
-                        ReferralWithdrawalItem.withdrawal_id
-                        == withdrawal.id
+                    select(ReferralWithdrawalItem).where(
+                        ReferralWithdrawalItem.withdrawal_id == withdrawal.id
                     )
                 )
                 items = items_result.scalars().all()
 
-                if not items:
+                bonus_items_result = await session.execute(
+                    select(ReferralWithdrawalBonusItem).where(
+                        ReferralWithdrawalBonusItem.withdrawal_id
+                        == withdrawal.id
+                    )
+                )
+                bonus_items = bonus_items_result.scalars().all()
+
+                if not items and not bonus_items:
                     raise ValueError(
-                        "No earnings are linked to this withdrawal."
+                        "No earnings or bonuses are linked to this withdrawal."
                     )
 
                 for item in items:
                     earning_result = await session.execute(
                         select(ReferralEarning)
-                        .where(
-                            ReferralEarning.id == item.earning_id
-                        )
+                        .where(ReferralEarning.id == item.earning_id)
                         .with_for_update()
                     )
                     earning = earning_result.scalar_one_or_none()
@@ -330,8 +338,21 @@ async def paid_withdrawal_handler(update, context):
                         raise ValueError(
                             "Withdrawal earnings are not reserved correctly."
                         )
-
                     earning.status = "paid_out"
+
+                for item in bonus_items:
+                    bonus_result = await session.execute(
+                        select(ReferralMonthlyBonus)
+                        .where(ReferralMonthlyBonus.id == item.bonus_id)
+                        .with_for_update()
+                    )
+                    bonus = bonus_result.scalar_one_or_none()
+
+                    if bonus is None or bonus.status != "reserved":
+                        raise ValueError(
+                            "Withdrawal bonus is not reserved correctly."
+                        )
+                    bonus.status = "paid_out"
 
                 withdrawal.status = "paid"
                 withdrawal.payment_reference = payment_reference
@@ -350,7 +371,4 @@ async def paid_withdrawal_handler(update, context):
     )
 
     if paid:
-        await notify_withdrawal_status(
-            context.bot,
-            withdrawal_id,
-        )
+        await notify_withdrawal_status(context.bot, withdrawal_id)
