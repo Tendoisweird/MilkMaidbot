@@ -285,8 +285,12 @@ async def content_callback(
         await show_owned_content(query)
 
     elif data == "content:back":
+        from home_handlers import home_keyboard
+
         await query.message.reply_text(
-            "Returning to the main menu."
+            "MILK MAID\n\n"
+            "Choose an option below:",
+            reply_markup=home_keyboard(),
         )
 
     elif data.startswith("content:item:"):
