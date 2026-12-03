@@ -3,6 +3,8 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 from sqlalchemy import select
 
+from design import brand_message, back_home_keyboard, back_content_keyboard
+
 from database import SessionLocal
 from models import Member, ContentPurchase, ContentItem
 
@@ -41,7 +43,7 @@ def content_home_keyboard():
         ],
         [
             InlineKeyboardButton(
-                "BACK TO HOME",
+                "⌂ BACK TO HOME",
                 callback_data="content:back",
             ),
         ],
@@ -53,9 +55,11 @@ async def content_home_handler(
     context: ContextTypes.DEFAULT_TYPE,
 ):
     await update.effective_message.reply_text(
-        "MILK MAID CONTENT\n\n"
-        "Explore public previews, unlock premium content, "
-        "or revisit content you have already purchased.",
+        brand_message(
+            "CONTENT LIBRARY",
+            "Explore public previews, unlock premium content, "
+            "or revisit content you have already purchased.",
+        ),
         reply_markup=content_home_keyboard(),
     )
 
@@ -64,19 +68,24 @@ async def show_public_previews(query):
     items = await list_public_previews()
 
     await query.message.reply_text(
-        "PUBLIC PREVIEWS\n\n"
-        "Explore content before purchasing."
+        brand_message(
+            "PUBLIC PREVIEWS",
+            "Explore content before purchasing.",
+        ),
     )
 
     if not items:
         await query.message.reply_text(
-            "There are no public previews available yet.",
-            reply_markup=content_home_keyboard(),
+            brand_message(
+                "NO PREVIEWS",
+                "There are no public previews available yet.",
+            ),
+            reply_markup=back_content_keyboard(),
         )
         return
 
     for item in items:
-        caption = item.title
+        caption = brand_message("PUBLIC PREVIEW", item.title)
 
         if item.description:
             caption += "\n\n" + item.description
@@ -94,15 +103,23 @@ async def show_public_previews(query):
             )
 
         await query.message.reply_text(
-            f"{item.title}\n"
-            f"Full content: {item.price_stars} Stars",
+            brand_message(
+                item.title,
+                f"Full content: {item.price_stars} Stars",
+            ),
             reply_markup=InlineKeyboardMarkup([
                 [
                     InlineKeyboardButton(
                         "VIEW FULL CONTENT",
                         callback_data=f"content:item:{item.id}",
                     )
-                ]
+                ],
+                [
+                    InlineKeyboardButton(
+                        "‹ BACK TO CONTENT",
+                        callback_data="content:back",
+                    )
+                ],
             ]),
         )
 
@@ -112,28 +129,41 @@ async def show_locked_content(query):
 
     if not items:
         await query.message.reply_text(
-            "No premium content is available yet.",
-            reply_markup=content_home_keyboard(),
+            brand_message(
+                "LOCKED PREMIUM VIDEOS",
+                "No premium content is available yet.",
+            ),
+            reply_markup=back_content_keyboard(),
         )
         return
 
     await query.message.reply_text(
-        "LOCKED PREMIUM CONTENT\n\n"
-        "Choose an item to view its details and unlock it."
+        brand_message(
+            "LOCKED PREMIUM VIDEOS",
+            "Choose an item to view its details and unlock it.",
+        )
     )
 
     for item in items:
         await query.message.reply_text(
-            f"{item.title}\n\n"
-            f"{item.description or 'Premium content'}\n\n"
-            f"Price: {item.price_stars} Stars",
+            brand_message(
+                item.title,
+                f"{item.description or 'Premium content'}\n\n"
+                f"PRICE: {item.price_stars} STARS",
+            ),
             reply_markup=InlineKeyboardMarkup([
                 [
                     InlineKeyboardButton(
                         "VIEW CONTENT",
                         callback_data=f"content:item:{item.id}",
                     )
-                ]
+                ],
+                [
+                    InlineKeyboardButton(
+                        "‹ BACK TO CONTENT",
+                        callback_data="content:back",
+                    )
+                ],
             ]),
         )
 
@@ -143,29 +173,43 @@ async def show_content_details(query, item_id: int):
 
     if item is None:
         await query.message.reply_text(
-            "This content is currently unavailable."
+            brand_message(
+                "UNAVAILABLE",
+                "This content is currently unavailable.",
+            ),
+            reply_markup=back_content_keyboard(),
         )
         return
 
     if await member_owns_content(query.from_user.id, item_id):
         await query.message.reply_text(
-            f"{item.title}\n\n"
-            "You already own this content permanently.",
+            brand_message(
+                item.title,
+                "YOU OWN THIS CONTENT PERMANENTLY.",
+            ),
             reply_markup=InlineKeyboardMarkup([
                 [
                     InlineKeyboardButton(
                         "OPEN MY CONTENT",
                         callback_data=f"content:get:{item.id}",
                     )
-                ]
+                ],
+                [
+                    InlineKeyboardButton(
+                        "‹ BACK TO CONTENT",
+                        callback_data="content:back",
+                    )
+                ],
             ]),
         )
         return
 
     await query.message.reply_text(
-        f"{item.title}\n\n"
-        f"{item.description or 'Premium content'}\n\n"
-        f"Unlock price: {item.price_stars} Stars",
+        brand_message(
+            item.title,
+            f"{item.description or 'Premium content'}\n\n"
+            f"UNLOCK PRICE: {item.price_stars} STARS",
+        ),
         reply_markup=InlineKeyboardMarkup([
             [
                 InlineKeyboardButton(
@@ -175,8 +219,8 @@ async def show_content_details(query, item_id: int):
             ],
             [
                 InlineKeyboardButton(
-                    "BACK TO CONTENT",
-                    callback_data="content:locked",
+                    "‹ BACK TO CONTENT",
+                    callback_data="content:back",
                 )
             ],
         ]),
@@ -205,26 +249,37 @@ async def show_owned_content(query):
 
     if not items:
         await query.message.reply_text(
-            "You haven't purchased any premium content yet.",
-            reply_markup=content_home_keyboard(),
+            brand_message(
+                "MY PURCHASED CONTENT",
+                "You haven't purchased any premium content yet.",
+            ),
+            reply_markup=back_content_keyboard(),
         )
         return
 
     await query.message.reply_text(
-        "MY PURCHASED CONTENT\n\n"
-        "Everything listed here belongs to you permanently."
+        brand_message(
+            "MY PURCHASED CONTENT",
+            "Everything listed here belongs to you permanently.",
+        )
     )
 
     for item in items:
         await query.message.reply_text(
-            item.title,
+            brand_message("OWNED CONTENT", item.title),
             reply_markup=InlineKeyboardMarkup([
                 [
                     InlineKeyboardButton(
                         "OPEN CONTENT",
                         callback_data=f"content:get:{item.id}",
                     )
-                ]
+                ],
+                [
+                    InlineKeyboardButton(
+                        "‹ BACK TO CONTENT",
+                        callback_data="content:back",
+                    )
+                ],
             ]),
         )
 
@@ -255,7 +310,11 @@ async def send_owned_content(
 
     if item is None:
         await query.message.reply_text(
-            "You haven't purchased this content."
+            brand_message(
+                "ACCESS DENIED",
+                "You haven't purchased this content.",
+            ),
+            reply_markup=back_content_keyboard(),
         )
         return
 
@@ -285,20 +344,27 @@ async def content_callback(
         await show_owned_content(query)
 
     elif data == "content:back":
-        from home_handlers import home_keyboard
-
         await query.message.reply_text(
-            "MILK MAID\n\n"
-            "Choose an option below:",
-            reply_markup=home_keyboard(),
+            brand_message(
+                "WELCOME",
+                "Choose an option below.",
+            ),
+            reply_markup=back_home_keyboard(),
         )
 
     elif data.startswith("content:item:"):
-        item_id = int(data.split(":")[2])
+        try:
+            item_id = int(data.split(":")[2])
+        except (ValueError, IndexError):
+            return
+
         await show_content_details(query, item_id)
 
     elif data.startswith("content:buy:"):
-        item_id = int(data.split(":")[2])
+        try:
+            item_id = int(data.split(":")[2])
+        except (ValueError, IndexError):
+            return
 
         await send_content_invoice(
             chat_id=query.message.chat_id,
@@ -308,7 +374,10 @@ async def content_callback(
         )
 
     elif data.startswith("content:get:"):
-        item_id = int(data.split(":")[2])
+        try:
+            item_id = int(data.split(":")[2])
+        except (ValueError, IndexError):
+            return
 
         await send_owned_content(
             query,
