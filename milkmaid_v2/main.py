@@ -39,7 +39,10 @@ from payment_admin import (
 )
 
 from referral_handlers import referral_handler
-from withdrawal_handlers import withdraw_handler
+from withdrawal_handlers import (
+    withdraw_handler,
+    referral_withdraw_callback,
+)
 
 from withdrawal_admin import (
     withdrawals_handler,
@@ -127,9 +130,15 @@ def main():
         CommandHandler("paid_withdrawal", paid_withdrawal_handler)
     )
 
-    # Content callbacks
+    # Content and referral withdrawal buttons
     application.add_handler(
         CallbackQueryHandler(content_callback, pattern=r"^content:")
+    )
+    application.add_handler(
+        CallbackQueryHandler(
+            referral_withdraw_callback,
+            pattern=r"^referral:withdraw$",
+        )
     )
 
     # Homepage and subscription callbacks
