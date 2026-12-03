@@ -1,4 +1,7 @@
 
+from datetime import timezone
+from zoneinfo import ZoneInfo
+
 from telegram import LabeledPrice
 
 from config import settings
@@ -8,6 +11,19 @@ from content_service import (
     record_content_purchase,
 )
 from payment_service import process_star_payment
+from channel_service import create_member_invite
+
+
+LOCAL_TIMEZONE = ZoneInfo("Africa/Johannesburg")
+
+
+def format_local_date(value):
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+
+    return value.astimezone(LOCAL_TIMEZONE).strftime(
+        "%d %B %Y at %H:%M"
+    )
 
 
 async def send_subscription_invoice(
@@ -205,15 +221,15 @@ async def successful_payment_handler(update, context):
 
     if payment_type == "subscription":
         try:
-            processed = await process_star_payment(
+            result = await process_star_payment(
                 telegram_id=update.effective_user.id,
                 package_days=reference_id,
                 successful_payment=payment,
             )
         except ValueError:
-            processed = False
+            result = False
 
-        if not processed:
+        if not result:
             await message.reply_text(
                 brand_message(
                     "PAYMENT NOTICE",
@@ -223,29 +239,47 @@ async def successful_payment_handler(update, context):
             )
             return
 
+        starts_at = result["starts_at"]
+        expires_at = result["expires_at"]
+
+        if result["queued"]:
+            await message.reply_text(
+                brand_message(
+                    "PAYMENT SUCCESSFUL",
+                    f"Your {reference_id}-day subscription has been paid for.\n\n"
+                    "Your current subscription is still running. "
+                    "Your new subscription will begin automatically on:\n"
+                    f"{format_local_date(starts_at)}\n\n"
+                    "Your new expiry date will be:\n"
+                    f"{format_local_date(expires_at)}\n\n"
+                    "You do not need to buy another subscription.",
+                )
+            )
+            return
+
         try:
-            invite = await context.bot.create_chat_invite_link(
-                chat_id=settings.CHANNEL_ID,
-                member_limit=1,
+            invite_link = await create_member_invite(
+                context.bot,
+                expires_at,
             )
 
             await message.reply_text(
                 brand_message(
                     "PAYMENT SUCCESSFUL",
-                    f"Your {reference_id}-day subscription has been recorded.\n\n"
+                    f"Your {reference_id}-day subscription is now active.\n\n"
+                    f"Start date: {format_local_date(starts_at)}\n"
+                    f"Expiry date: {format_local_date(expires_at)}\n\n"
                     "Use your private invitation link below to enter MILK MAID.",
                 )
             )
 
-            await message.reply_text(
-                invite.invite_link,
-            )
+            await message.reply_text(invite_link)
 
         except Exception:
             await message.reply_text(
                 brand_message(
                     "PAYMENT SUCCESSFUL",
-                    "Your subscription payment was recorded, "
+                    "Your subscription payment was recorded and activated, "
                     "but we couldn't create your invitation link. "
                     "Please contact support.",
                 )
