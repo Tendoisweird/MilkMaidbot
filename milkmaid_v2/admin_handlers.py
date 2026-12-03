@@ -6,6 +6,7 @@ from sqlalchemy import select, func
 from config import settings
 from database import SessionLocal
 from models import Member, Subscription, Payment
+from design import brand_message
 
 
 def is_admin(user_id: int) -> bool:
@@ -17,7 +18,10 @@ async def admin_handler(update, context):
 
     if not is_admin(user.id):
         await update.effective_message.reply_text(
-            "⛔ You are not authorized to use this command."
+            brand_message(
+                "ACCESS DENIED",
+                "You are not authorized to use this command.",
+            )
         )
         return
 
@@ -55,10 +59,25 @@ async def admin_handler(update, context):
         )
 
     await update.effective_message.reply_text(
-        "❤️ MILK MAID ADMIN DASHBOARD ❤️\n\n"
-        f"Registered members: {total_members or 0}\n"
-        f"Active subscriptions: {active_subscriptions or 0}\n"
-        f"Expired subscriptions: {expired_subscriptions or 0}\n"
-        f"Successful payments: {total_payments or 0}\n"
-        f"Stars collected: {total_stars or 0}\n"
+        brand_message(
+            "ADMIN DASHBOARD",
+            (
+                "BUSINESS OVERVIEW\n\n"
+                f"REGISTERED MEMBERS: {total_members or 0}\n\n"
+                f"ACTIVE SUBSCRIPTIONS: "
+                f"{active_subscriptions or 0}\n\n"
+                f"EXPIRED SUBSCRIPTIONS: "
+                f"{expired_subscriptions or 0}\n\n"
+                f"SUCCESSFUL PAYMENTS: {total_payments or 0}\n\n"
+                f"STARS COLLECTED: {total_stars or 0}\n\n"
+                "━━━━━━━━━━━━━━━━━━━━\n"
+                "ADMIN COMMANDS\n\n"
+                "/subscribers — Member list\n"
+                "/stats — Member statistics\n"
+                "/payments — Payment history\n"
+                "/revenue — Revenue report\n"
+                "/withdrawals — Withdrawal requests\n"
+                "/addcontent — Upload premium content"
+            ),
+        )
     )
