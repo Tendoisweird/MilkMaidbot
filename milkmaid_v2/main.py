@@ -5,6 +5,7 @@ from telegram.ext import (
     Application,
     CallbackQueryHandler,
     CommandHandler,
+    ConversationHandler,
     MessageHandler,
     PreCheckoutQueryHandler,
     filters,
@@ -15,6 +16,7 @@ from database import init_database, close_database
 
 from home_handlers import start_handler, menu_callback
 from content_handlers import content_home_handler, content_callback
+from content_admin import content_upload_conversation
 
 from payment_handlers import (
     precheckout_handler,
@@ -94,6 +96,9 @@ def main():
         .post_shutdown(post_shutdown)
         .build()
     )
+
+    # Content upload conversation
+    application.add_handler(content_upload_conversation())
 
     # Member commands
     application.add_handler(CommandHandler("start", start_handler))
