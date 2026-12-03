@@ -123,6 +123,12 @@ async def referral_handler(update, context):
         ],
         [
             InlineKeyboardButton(
+                "GIFT A SUBSCRIPTION",
+                callback_data="gift:start",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
                 "⌂ BACK TO HOME",
                 callback_data="home:back",
             ),
