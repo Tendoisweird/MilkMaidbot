@@ -11,32 +11,58 @@ from subscription_service import get_active_subscription
 from payment_handlers import send_subscription_invoice
 from referral_service import register_referral
 from referral_handlers import referral_handler
+from content_handlers import content_home_handler
 
 
 def home_keyboard():
     return InlineKeyboardMarkup([
         [
             InlineKeyboardButton(
-                "7 Days — 100 Stars",
+                "SUBSCRIPTION",
+                callback_data="home:subscription",
+            ),
+            InlineKeyboardButton(
+                "DISPLAY CONTENT",
+                callback_data="home:content",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
+                "REFERRALS & GIFTS",
+                callback_data="home:referrals",
+            ),
+            InlineKeyboardButton(
+                "LOCKED PREMIUM VIDEOS",
+                callback_data="content:locked",
+            ),
+        ],
+    ])
+
+
+def subscription_keyboard():
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(
+                "7 DAYS — 100 STARS",
                 callback_data="buy:7",
             ),
         ],
         [
             InlineKeyboardButton(
-                "30 Days — 300 Stars",
+                "30 DAYS — 300 STARS",
                 callback_data="buy:30",
             ),
         ],
         [
             InlineKeyboardButton(
-                "My Subscription",
+                "MY SUBSCRIPTION",
                 callback_data="my_subscription",
             ),
         ],
         [
             InlineKeyboardButton(
-                "❤️ My Referrals",
-                callback_data="my_referrals",
+                "BACK TO HOME",
+                callback_data="home:back",
             ),
         ],
     ])
@@ -49,7 +75,6 @@ async def start_handler(
     user = update.effective_user
 
     existing_member = await get_member(user.id)
-
     await register_member(user)
 
     if existing_member is None and context.args:
@@ -63,14 +88,13 @@ async def start_handler(
                     referrer_telegram_id=referrer_id,
                     referred_telegram_id=user.id,
                 )
-
             except ValueError:
                 pass
 
     await update.effective_message.reply_text(
-        "❤️ Welcome to MILK MAID ❤️\n\n"
+        "MILK MAID\n\n"
         "Your premium experience starts here.\n\n"
-        "Choose a subscription package below:",
+        "Choose an option below:",
         reply_markup=home_keyboard(),
     )
 
@@ -82,8 +106,33 @@ async def menu_callback(
     query = update.callback_query
     await query.answer()
 
-    if query.data.startswith("buy:"):
-        package_days = int(query.data.split(":")[1])
+    data = query.data
+
+    if data == "home:subscription":
+        await query.message.reply_text(
+            "SUBSCRIPTION PACKAGES\n\n"
+            "Choose your preferred package:",
+            reply_markup=subscription_keyboard(),
+        )
+
+    elif data == "home:content":
+        await content_home_handler(update, context)
+
+    elif data == "home:referrals":
+        await referral_handler(update, context)
+
+    elif data == "home:back":
+        await query.message.reply_text(
+            "MILK MAID\n\n"
+            "Choose an option below:",
+            reply_markup=home_keyboard(),
+        )
+
+    elif data.startswith("buy:"):
+        try:
+            package_days = int(data.split(":")[1])
+        except (ValueError, IndexError):
+            return
 
         if package_days not in (7, 30):
             await query.message.reply_text(
@@ -97,10 +146,10 @@ async def menu_callback(
             package_days=package_days,
         )
 
-    elif query.data == "my_referrals":
+    elif data == "my_referrals":
         await referral_handler(update, context)
 
-    elif query.data == "my_subscription":
+    elif data == "my_subscription":
         subscription = await get_active_subscription(
             query.from_user.id
         )
@@ -116,7 +165,7 @@ async def menu_callback(
         )
 
         await query.message.reply_text(
-            "❤️ Your subscription is active!\n\n"
+            "Your subscription is active!\n\n"
             f"Package: {subscription.package_days} days\n"
             f"Expires: {expiry}"
         )
