@@ -34,13 +34,15 @@ async def process_star_payment(
         raise ValueError("Incorrect payment amount")
 
     charge_id = successful_payment.telegram_payment_charge_id
+
+    if not charge_id:
+        raise ValueError("Missing Telegram payment charge ID")
+
     payment_id = None
 
     try:
         async with SessionLocal() as session:
             async with session.begin():
-
-                # Find and lock the member record.
                 result = await session.execute(
                     select(Member)
                     .where(Member.telegram_id == telegram_id)
@@ -52,7 +54,6 @@ async def process_star_payment(
                 if member is None:
                     raise ValueError("Member not found")
 
-                # Check again after obtaining the lock.
                 existing = await session.execute(
                     select(Payment).where(
                         Payment.reference == charge_id
@@ -77,9 +78,9 @@ async def process_star_payment(
 
                 current = result.scalars().first()
 
-                starts_at = (
-                    current.expires_at if current else now
-                )
+                queued = current is not None
+
+                starts_at = current.expires_at if queued else now
 
                 expires_at = starts_at + timedelta(
                     days=package_days
@@ -126,4 +127,8 @@ async def process_star_payment(
             payment_id,
         )
 
-    return True
+    return {
+        "queued": queued,
+        "starts_at": starts_at,
+        "expires_at": expires_at,
+    }
