@@ -3,7 +3,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 from sqlalchemy import select
 
-from design import brand_message, back_home_keyboard, back_content_keyboard
+from design import brand_message, back_content_keyboard
 
 from database import SessionLocal
 from models import Member, ContentPurchase, ContentItem
@@ -44,17 +44,37 @@ def content_home_keyboard():
         [
             InlineKeyboardButton(
                 "⌂ BACK TO HOME",
-                callback_data="content:back",
+                callback_data="home:back",
             ),
         ],
     ])
 
 
-async def content_home_handler(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-):
-    await update.effective_message.reply_text(
+def content_item_keyboard(item_id: int, button_text="VIEW CONTENT"):
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(
+                button_text,
+                callback_data=f"content:item:{item_id}",
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                "‹ BACK TO CONTENT",
+                callback_data="content:back",
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                "⌂ HOME",
+                callback_data="home:back",
+            )
+        ],
+    ])
+
+
+async def show_content_library(message):
+    await message.reply_text(
         brand_message(
             "CONTENT LIBRARY",
             "Explore public previews, unlock premium content, "
@@ -62,6 +82,13 @@ async def content_home_handler(
         ),
         reply_markup=content_home_keyboard(),
     )
+
+
+async def content_home_handler(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+):
+    await show_content_library(update.effective_message)
 
 
 async def show_public_previews(query):
@@ -107,20 +134,10 @@ async def show_public_previews(query):
                 item.title,
                 f"Full content: {item.price_stars} Stars",
             ),
-            reply_markup=InlineKeyboardMarkup([
-                [
-                    InlineKeyboardButton(
-                        "VIEW FULL CONTENT",
-                        callback_data=f"content:item:{item.id}",
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        "‹ BACK TO CONTENT",
-                        callback_data="content:back",
-                    )
-                ],
-            ]),
+            reply_markup=content_item_keyboard(
+                item.id,
+                "VIEW FULL CONTENT",
+            ),
         )
 
 
@@ -151,20 +168,7 @@ async def show_locked_content(query):
                 f"{item.description or 'Premium content'}\n\n"
                 f"PRICE: {item.price_stars} STARS",
             ),
-            reply_markup=InlineKeyboardMarkup([
-                [
-                    InlineKeyboardButton(
-                        "VIEW CONTENT",
-                        callback_data=f"content:item:{item.id}",
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        "‹ BACK TO CONTENT",
-                        callback_data="content:back",
-                    )
-                ],
-            ]),
+            reply_markup=content_item_keyboard(item.id),
         )
 
 
@@ -200,6 +204,12 @@ async def show_content_details(query, item_id: int):
                         callback_data="content:back",
                     )
                 ],
+                [
+                    InlineKeyboardButton(
+                        "⌂ HOME",
+                        callback_data="home:back",
+                    )
+                ],
             ]),
         )
         return
@@ -221,6 +231,12 @@ async def show_content_details(query, item_id: int):
                 InlineKeyboardButton(
                     "‹ BACK TO CONTENT",
                     callback_data="content:back",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    "⌂ HOME",
+                    callback_data="home:back",
                 )
             ],
         ]),
@@ -278,6 +294,12 @@ async def show_owned_content(query):
                     InlineKeyboardButton(
                         "‹ BACK TO CONTENT",
                         callback_data="content:back",
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        "⌂ HOME",
+                        callback_data="home:back",
                     )
                 ],
             ]),
@@ -344,13 +366,7 @@ async def content_callback(
         await show_owned_content(query)
 
     elif data == "content:back":
-        await query.message.reply_text(
-            brand_message(
-                "WELCOME",
-                "Choose an option below.",
-            ),
-            reply_markup=back_home_keyboard(),
-        )
+        await show_content_library(query.message)
 
     elif data.startswith("content:item:"):
         try:
