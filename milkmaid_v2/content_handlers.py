@@ -1,279 +1,305 @@
 
-import logging
-
-from telegram import LabeledPrice, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
+from sqlalchemy import select
 
-from config import settings
-from payment_service import process_star_payment
-from subscription_service import get_active_subscription
-from channel_service import create_member_invite
+from database import SessionLocal
+from models import Member, ContentPurchase, ContentItem
 
 from content_service import (
+    list_active_content,
+    list_public_previews,
     get_content_item,
     member_owns_content,
-    record_content_purchase,
+)
+
+from payment_handlers import (
+    send_content_invoice,
+    send_purchased_content,
 )
 
 
-logger = logging.getLogger(__name__)
-
-
-async def send_subscription_invoice(
-    chat_id: int,
-    context: ContextTypes.DEFAULT_TYPE,
-    package_days: int,
-):
-    prices = {
-        7: settings.SUBSCRIPTION_7_DAY_STARS,
-        30: settings.SUBSCRIPTION_30_DAY_STARS,
-    }
-
-    if package_days not in prices:
-        raise ValueError("Invalid subscription package")
-
-    amount = prices[package_days]
-
-    await context.bot.send_invoice(
-        chat_id=chat_id,
-        title=f"{package_days}-Day Premium Subscription",
-        description=f"Access to Milk Maid for {package_days} days.",
-        payload=f"subscription:{package_days}",
-        provider_token="",
-        currency="XTR",
-        prices=[
-            LabeledPrice(
-                label=f"{package_days}-Day Subscription",
-                amount=amount,
-            )
+def content_home_keyboard():
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(
+                "PUBLIC PREVIEWS",
+                callback_data="content:previews",
+            ),
         ],
+        [
+            InlineKeyboardButton(
+                "LOCKED PREMIUM VIDEOS",
+                callback_data="content:locked",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
+                "MY PURCHASED CONTENT",
+                callback_data="content:owned",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
+                "BACK TO HOME",
+                callback_data="content:back",
+            ),
+        ],
+    ])
+
+
+async def content_home_handler(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+):
+    await update.effective_message.reply_text(
+        "MILK MAID CONTENT\n\n"
+        "Explore public previews, unlock premium content, "
+        "or revisit content you have already purchased.",
+        reply_markup=content_home_keyboard(),
     )
 
 
-async def send_content_invoice(
-    chat_id: int,
-    telegram_id: int,
-    context: ContextTypes.DEFAULT_TYPE,
-    item_id: int,
+async def show_public_previews(
+    query,
 ):
+    items = await list_public_previews()
+
+    await query.message.reply_text(
+        "PUBLIC PREVIEWS\n\n"
+        "Here you can explore content before purchasing."
+    )
+
+    if not items:
+        await query.message.reply_text(
+            "There are no public previews available yet.",
+            reply_markup=content_home_keyboard(),
+        )
+        return
+
+    for item in items:
+        caption = item.title
+
+        if item.description:
+            caption += "\n\n" + item.description
+
+        if item.preview_type == "video":
+            await query.message.reply_video(
+                video=item.preview_file_id,
+                caption=caption,
+            )
+        elif item.preview_type == "photo":
+            await query.message.reply_photo(
+                photo=item.preview_file_id,
+                caption=caption,
+            )
+
+        await query.message.reply_text(
+            f"{item.title}\n"
+            f"Full content: {item.price_stars} Stars",
+            reply_markup=InlineKeyboardMarkup([
+                [
+                    InlineKeyboardButton(
+                        "VIEW FULL CONTENT",
+                        callback_data=f"content:item:{item.id}",
+                    )
+                ]
+            ]),
+        )
+
+
+async def show_locked_content(query):
+    items = await list_active_content()
+
+    if not items:
+        await query.message.reply_text(
+            "No premium content is available yet.",
+            reply_markup=content_home_keyboard(),
+        )
+        return
+
+    await query.message.reply_text(
+        "LOCKED PREMIUM CONTENT\n\n"
+        "Choose an item to view its details and unlock it."
+    )
+
+    for item in items:
+        await query.message.reply_text(
+            f"{item.title}\n\n"
+            f"{item.description or 'Premium content'}\n\n"
+            f"Price: {item.price_stars} Stars",
+            reply_markup=InlineKeyboardMarkup([
+                [
+                    InlineKeyboardButton(
+                        "VIEW CONTENT",
+                        callback_data=f"content:item:{item.id}",
+                    )
+                ]
+            ]),
+        )
+
+
+async def show_content_details(query, item_id: int):
     item = await get_content_item(item_id)
 
     if item is None:
-        raise ValueError("This content is unavailable.")
-
-    if await member_owns_content(telegram_id, item_id):
-        await context.bot.send_message(
-            chat_id=chat_id,
-            text="You already own this content. Sending it to you now.",
-        )
-        await send_purchased_content(
-            chat_id, context, item
+        await query.message.reply_text(
+            "This content is currently unavailable."
         )
         return
 
-    await context.bot.send_invoice(
-        chat_id=chat_id,
-        title=item.title[:32],
-        description=(item.description or item.title)[:255],
-        payload=f"content:{item.id}",
-        provider_token="",
-        currency="XTR",
-        prices=[
-            LabeledPrice(
-                label=item.title[:32],
-                amount=item.price_stars,
-            )
-        ],
+    if await member_owns_content(query.from_user.id, item_id):
+        await query.message.reply_text(
+            f"{item.title}\n\n"
+            "You already own this content permanently.",
+            reply_markup=InlineKeyboardMarkup([
+                [
+                    InlineKeyboardButton(
+                        "OPEN MY CONTENT",
+                        callback_data=f"content:get:{item.id}",
+                    )
+                ]
+            ]),
+        )
+        return
+
+    await query.message.reply_text(
+        f"{item.title}\n\n"
+        f"{item.description or 'Premium content'}\n\n"
+        f"Unlock price: {item.price_stars} Stars",
+        reply_markup=InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton(
+                    f"BUY FOR {item.price_stars} STARS",
+                    callback_data=f"content:buy:{item.id}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    "BACK TO CONTENT",
+                    callback_data="content:locked",
+                )
+            ],
+        ]),
     )
 
 
-async def send_purchased_content(
-    chat_id: int,
-    context: ContextTypes.DEFAULT_TYPE,
-    item,
-):
-    caption = item.title
-
-    if item.description:
-        caption += "\n\n" + item.description
-
-    if item.content_type == "video":
-        await context.bot.send_video(
-            chat_id=chat_id,
-            video=item.content_file_id,
-            caption=caption,
-        )
-    elif item.content_type == "photo":
-        await context.bot.send_photo(
-            chat_id=chat_id,
-            photo=item.content_file_id,
-            caption=caption,
-        )
-    else:
-        raise ValueError("Unsupported content type.")
-
-
-async def precheckout_handler(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-):
-    query = update.pre_checkout_query
-    payload = query.invoice_payload
-
-    try:
-        if query.currency != "XTR":
-            raise ValueError("Invalid currency.")
-
-        parts = payload.split(":")
-
-        if len(parts) != 2:
-            raise ValueError("Invalid payment payload.")
-
-        if parts[0] == "subscription":
-            package_days = int(parts[1])
-
-            expected_amount = {
-                7: settings.SUBSCRIPTION_7_DAY_STARS,
-                30: settings.SUBSCRIPTION_30_DAY_STARS,
-            }.get(package_days)
-
-            if (
-                expected_amount is None
-                or query.total_amount != expected_amount
-            ):
-                raise ValueError("Incorrect subscription amount.")
-
-        elif parts[0] == "content":
-            item_id = int(parts[1])
-            item = await get_content_item(item_id)
-
-            if (
-                item is None
-                or query.total_amount != item.price_stars
-            ):
-                raise ValueError("Content payment is invalid.")
-
-            if await member_owns_content(
-                query.from_user.id, item_id
-            ):
-                raise ValueError("You already own this content.")
-
-        else:
-            raise ValueError("Unknown payment type.")
-
-        await query.answer(ok=True)
-
-    except (ValueError, IndexError):
-        await query.answer(
-            ok=False,
-            error_message=(
-                "This payment option is invalid or unavailable."
-            ),
+async def show_owned_content(query):
+    async with SessionLocal() as session:
+        result = await session.execute(
+            select(ContentItem)
+            .join(
+                ContentPurchase,
+                ContentPurchase.content_item_id == ContentItem.id,
+            )
+            .join(
+                Member,
+                ContentPurchase.member_id == Member.id,
+            )
+            .where(
+                Member.telegram_id == query.from_user.id
+            )
+            .order_by(ContentPurchase.purchased_at.desc())
         )
 
+        items = list(result.scalars().all())
 
-async def successful_payment_handler(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-):
-    message = update.effective_message
-    payment = message.successful_payment
-    payload = payment.invoice_payload
-
-    try:
-        parts = payload.split(":")
-
-        if len(parts) != 2:
-            raise ValueError("Invalid payment payload.")
-
-        if parts[0] == "content":
-            item_id = int(parts[1])
-
-            processed = await record_content_purchase(
-                telegram_id=message.from_user.id,
-                item_id=item_id,
-                successful_payment=payment,
-            )
-
-            if not processed:
-                await message.reply_text(
-                    "This purchase was already recorded. "
-                    "If you own this item, use the content menu "
-                    "to access it again."
-                )
-                return
-
-            item = await get_content_item(item_id)
-
-            if item is None:
-                raise ValueError("Purchased content is unavailable.")
-
-            await message.reply_text(
-                "❤️ Payment successful! This content is now yours "
-                "permanently."
-            )
-
-            await send_purchased_content(
-                message.chat_id, context, item
-            )
-            return
-
-        if parts[0] != "subscription":
-            raise ValueError("Unknown payment type.")
-
-        package_days = int(parts[1])
-
-        if package_days not in (7, 30):
-            raise ValueError("Invalid subscription package.")
-
-        processed = await process_star_payment(
-            telegram_id=message.from_user.id,
-            package_days=package_days,
-            successful_payment=payment,
-        )
-
-        if not processed:
-            await message.reply_text(
-                "This payment has already been processed."
-            )
-            return
-
-    except Exception:
-        logger.exception("Could not process successful Telegram payment")
-
-        await message.reply_text(
-            "Your payment was received, but activation needs assistance. "
-            "Please contact the administrator with your Telegram payment "
-            "receipt. Do not pay again."
+    if not items:
+        await query.message.reply_text(
+            "You haven't purchased any premium content yet.",
+            reply_markup=content_home_keyboard(),
         )
         return
 
-    try:
-        subscription = await get_active_subscription(
-            message.from_user.id
+    await query.message.reply_text(
+        "MY PURCHASED CONTENT\n\n"
+        "Everything listed here belongs to you permanently."
+    )
+
+    for item in items:
+        await query.message.reply_text(
+            item.title,
+            reply_markup=InlineKeyboardMarkup([
+                [
+                    InlineKeyboardButton(
+                        "OPEN CONTENT",
+                        callback_data=f"content:get:{item.id}",
+                    )
+                ]
+            ]),
         )
 
-        if subscription is None:
-            raise ValueError("Active subscription was not found.")
 
-        invite_link = await create_member_invite(
-            context.bot,
-            subscription.expires_at,
+async def send_owned_content(query, item_id: int):
+    async with SessionLocal() as session:
+        result = await session.execute(
+            select(ContentItem)
+            .join(
+                ContentPurchase,
+                ContentPurchase.content_item_id == ContentItem.id,
+            )
+            .join(
+                Member,
+                ContentPurchase.member_id == Member.id,
+            )
+            .where(
+                Member.telegram_id == query.from_user.id,
+                ContentItem.id == item_id,
+            )
         )
 
-        await message.reply_text(
-            "❤️ Payment successful! Your subscription is active.\n\n"
-            f"Package: {package_days} days\n\n"
-            "Your private channel invitation:\n"
-            f"{invite_link}\n\n"
-            "This invitation is single-use and expires with your subscription."
+        item = result.scalar_one_or_none()
+
+    if item is None:
+        await query.message.reply_text(
+            "You haven't purchased this content."
+        )
+        return
+
+    await send_purchased_content(
+        query.message.chat_id,
+        query.get_bot(),
+        item,
+    )
+
+
+async def content_callback(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+):
+    query = update.callback_query
+    await query.answer()
+
+    data = query.data
+
+    if data == "content:previews":
+        await show_public_previews(query)
+
+    elif data == "content:locked":
+        await show_locked_content(query)
+
+    elif data == "content:owned":
+        await show_owned_content(query)
+
+    elif data == "content:back":
+        await query.message.reply_text(
+            "Returning to the main menu."
         )
 
-    except Exception:
-        logger.exception("Payment succeeded but channel invitation failed")
+    elif data.startswith("content:item:"):
+        item_id = int(data.split(":")[2])
+        await show_content_details(query, item_id)
 
-        await message.reply_text(
-            "Your payment was successful and your subscription is active, "
-            "but we could not create your channel invitation. "
-            "Please contact the administrator. Do not pay again."
+    elif data.startswith("content:buy:"):
+        item_id = int(data.split(":")[2])
+
+        await send_content_invoice(
+            chat_id=query.message.chat_id,
+            telegram_id=query.from_user.id,
+            context=context,
+            item_id=item_id,
         )
+
+    elif data.startswith("content:get:"):
+        item_id = int(data.split(":")[2])
+        await send_owned_content(query, item_id)
