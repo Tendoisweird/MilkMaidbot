@@ -44,6 +44,31 @@ async def create_pending_tip(telegram_id: int, amount: int):
     return {"tip_id": tip_id, "amount": amount}
 
 
+async def cancel_pending_tip(tip_id: int, telegram_id: int):
+    """Cancel an unpaid tip belonging to this user."""
+
+    async with SessionLocal() as session:
+        async with session.begin():
+            result = await session.execute(
+                select(Tip)
+                .join(Member, Tip.member_id == Member.id)
+                .where(
+                    Tip.id == tip_id,
+                    Tip.status == "pending",
+                    Member.telegram_id == telegram_id,
+                )
+                .with_for_update()
+            )
+
+            tip = result.scalar_one_or_none()
+
+            if tip is None:
+                return False
+
+            tip.status = "cancelled"
+            return True
+
+
 async def process_tip_payment(
     tip_id: int,
     telegram_id: int,
@@ -52,7 +77,7 @@ async def process_tip_payment(
     """Validate and record a successful Stars tip exactly once."""
 
     if successful_payment.currency != "XTR":
-        raise ValueError("Invalid tip currency.")
+        raise ValueError("Invalid payment currency.")
 
     charge_id = successful_payment.telegram_payment_charge_id
     if not charge_id:
