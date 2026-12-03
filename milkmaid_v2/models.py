@@ -1,4 +1,3 @@
-
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -278,6 +277,43 @@ class GiftSubscription(Base):
 
     expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
+        nullable=True,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default="pending",
+        index=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+    )
+
+
+class Tip(Base):
+    """A voluntary Stars tip sent to MILK MAID."""
+
+    __tablename__ = "tips"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id"),
+        index=True,
+    )
+
+    amount: Mapped[int] = mapped_column(Integer)
+
+    currency: Mapped[str] = mapped_column(
+        String(10),
+        default="XTR",
+    )
+
+    telegram_charge_id: Mapped[str | None] = mapped_column(
+        String(150),
+        unique=True,
         nullable=True,
     )
 
