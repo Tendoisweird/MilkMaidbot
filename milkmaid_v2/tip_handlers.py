@@ -1,4 +1,3 @@
-
 from telegram import LabeledPrice
 from telegram.ext import (
     ConversationHandler,
@@ -8,7 +7,7 @@ from telegram.ext import (
 )
 
 from design import brand_message
-from tip_service import create_pending_tip
+from tip_service import create_pending_tip, cancel_pending_tip
 
 
 ENTER_TIP_AMOUNT = 1
@@ -99,60 +98,32 @@ async def tip_enter_amount(update, context):
             ],
         )
 
-        await message.reply_text(
-            brand_message(
-                "YOUR SUPPORT",
-                f"Contribution: {amount} Stars\n\n"
-                "Complete the Stars payment above to send your support.\n\n"
-                "Thank you for supporting MILK MAID!",
-            )
-        )
-
     except Exception:
+        try:
+            await cancel_pending_tip(
+                tip_id=tip["tip_id"],
+                telegram_id=update.effective_user.id,
+            )
+        except Exception:
+            pass
+
         await message.reply_text(
             brand_message(
                 "INVOICE ERROR",
                 "We couldn't create your Stars payment invoice. "
+                "Your pending contribution has been cancelled. "
                 "Please try again later.",
             )
         )
+        return ConversationHandler.END
 
-    return ConversationHandler.END
-
-
-async def tip_cancel(update, context):
-    await update.effective_message.reply_text(
+    await message.reply_text(
         brand_message(
-            "SUPPORT CANCELLED",
-            "No contribution was made. You can support MILK MAID "
-            "whenever you wish.",
+            "YOUR SUPPORT",
+            f"Contribution: {amount} Stars\n\n"
+            "Complete the Stars payment above to send your support.\n\n"
+            "Thank you for supporting MILK MAID!",
         )
     )
 
     return ConversationHandler.END
-
-
-def tip_conversation_handler():
-    return ConversationHandler(
-        entry_points=[
-            CallbackQueryHandler(
-                tip_start,
-                pattern=r"^tip:start$",
-            )
-        ],
-        states={
-            ENTER_TIP_AMOUNT: [
-                MessageHandler(
-                    filters.TEXT & ~filters.COMMAND,
-                    tip_enter_amount,
-                )
-            ],
-        },
-        fallbacks=[
-            MessageHandler(
-                filters.COMMAND,
-                tip_cancel,
-            )
-        ],
-        allow_reentry=True,
-    )
