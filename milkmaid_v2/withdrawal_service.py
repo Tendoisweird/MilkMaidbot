@@ -6,8 +6,10 @@ from models import (
     Member,
     Referral,
     ReferralEarning,
+    ReferralMonthlyBonus,
     ReferralWithdrawal,
     ReferralWithdrawalItem,
+    ReferralWithdrawalBonusItem,
 )
 
 
@@ -41,18 +43,28 @@ async def request_withdrawal(telegram_id: int):
                 .order_by(ReferralEarning.id)
                 .with_for_update()
             )
-
             earnings = earnings_result.scalars().all()
 
-            total_stars = sum(
-                earning.amount for earning in earnings
+            bonuses_result = await session.execute(
+                select(ReferralMonthlyBonus)
+                .where(
+                    ReferralMonthlyBonus.member_id == member.id,
+                    ReferralMonthlyBonus.status == "pending",
+                )
+                .order_by(ReferralMonthlyBonus.id)
+                .with_for_update()
             )
+            bonuses = bonuses_result.scalars().all()
+
+            earnings_total = sum(item.amount for item in earnings)
+            bonuses_total = sum(item.amount for item in bonuses)
+            total_stars = earnings_total + bonuses_total
 
             if total_stars < MINIMUM_WITHDRAWAL_STARS:
                 return (
                     False,
                     "Minimum withdrawal: 500 Stars (R100).\n"
-                    f"Your available balance: {total_stars} Stars."
+                    f"Your available balance: {total_stars} Stars.",
                 )
 
             withdrawal = ReferralWithdrawal(
@@ -60,13 +72,11 @@ async def request_withdrawal(telegram_id: int):
                 stars_amount=total_stars,
                 status="pending",
             )
-
             session.add(withdrawal)
             await session.flush()
 
             for earning in earnings:
                 earning.status = "reserved"
-
                 session.add(
                     ReferralWithdrawalItem(
                         withdrawal_id=withdrawal.id,
@@ -74,11 +84,22 @@ async def request_withdrawal(telegram_id: int):
                     )
                 )
 
+            for bonus in bonuses:
+                bonus.status = "reserved"
+                session.add(
+                    ReferralWithdrawalBonusItem(
+                        withdrawal_id=withdrawal.id,
+                        bonus_id=bonus.id,
+                    )
+                )
+
         return (
             True,
-            "❤️ Withdrawal request submitted!\n\n"
-            f"Amount: {total_stars} Stars\n"
+            "WITHDRAWAL REQUEST SUBMITTED\n\n"
+            f"Total: {total_stars} Stars\n"
+            f"Referral earnings: {earnings_total} Stars\n"
+            f"Monthly bonuses: {bonuses_total} Stars\n"
             f"Estimated payout: R{total_stars / 5:.2f}\n"
             "Payment method: ZAR\n"
-            "Status: Pending admin approval."
+            "Status: Pending admin approval.",
         )
