@@ -1,4 +1,3 @@
-
 name: MILK MAID Tests
 
 on:
@@ -39,3 +38,51 @@ jobs:
 
       - name: Run tests
         run: pytest -v
+
+  postgres-startup:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: milkmaid_test
+          POSTGRES_PASSWORD: milkmaid_test
+          POSTGRES_DB: milkmaid_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U milkmaid_test -d milkmaid_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      BOT_TOKEN: "123456:TEST_TOKEN"
+      OWNER_ID: "12345"
+      CHANNEL_ID: "-1001234567890"
+      DATABASE_URL: "postgresql+asyncpg://milkmaid_test:milkmaid_test@localhost:5432/milkmaid_test"
+      SUBSCRIPTION_7_DAY_STARS: "100"
+      SUBSCRIPTION_30_DAY_STARS: "300"
+      PYTHONPATH: ${{ github.workspace }}/milkmaid_v2
+
+    defaults:
+      run:
+        working-directory: milkmaid_v2
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Test PostgreSQL schema startup
+        run: pytest -v tests/test_postgres_startup.py
