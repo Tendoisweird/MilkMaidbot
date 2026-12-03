@@ -14,6 +14,8 @@ from config import settings
 from database import init_database, close_database
 
 from home_handlers import start_handler, menu_callback
+from content_handlers import content_home_handler, content_callback
+
 from payment_handlers import (
     precheckout_handler,
     successful_payment_handler,
@@ -95,6 +97,7 @@ def main():
 
     # Member commands
     application.add_handler(CommandHandler("start", start_handler))
+    application.add_handler(CommandHandler("content", content_home_handler))
     application.add_handler(CommandHandler("referral", referral_handler))
     application.add_handler(CommandHandler("withdraw", withdraw_handler))
 
@@ -120,10 +123,16 @@ def main():
         CommandHandler("paid_withdrawal", paid_withdrawal_handler)
     )
 
-    # Payments and menu
-    application.add_handler(CallbackQueryHandler(menu_callback))
-    application.add_handler(PreCheckoutQueryHandler(precheckout_handler))
+    # Content callbacks must come before the general menu callback
+    application.add_handler(
+        CallbackQueryHandler(content_callback, pattern=r"^content:")
+    )
 
+    # Subscription and homepage callbacks
+    application.add_handler(CallbackQueryHandler(menu_callback))
+
+    # Payments
+    application.add_handler(PreCheckoutQueryHandler(precheckout_handler))
     application.add_handler(
         MessageHandler(
             filters.SUCCESSFUL_PAYMENT,
