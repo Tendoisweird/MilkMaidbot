@@ -5,7 +5,6 @@ from telegram.ext import (
     Application,
     CallbackQueryHandler,
     CommandHandler,
-    ConversationHandler,
     MessageHandler,
     PreCheckoutQueryHandler,
     filters,
@@ -97,7 +96,7 @@ def main():
         .build()
     )
 
-    # Content upload conversation
+    # Admin content upload conversation
     application.add_handler(content_upload_conversation())
 
     # Member commands
@@ -128,12 +127,12 @@ def main():
         CommandHandler("paid_withdrawal", paid_withdrawal_handler)
     )
 
-    # Content callbacks must come before the general menu callback
+    # Content callbacks
     application.add_handler(
         CallbackQueryHandler(content_callback, pattern=r"^content:")
     )
 
-    # Subscription and homepage callbacks
+    # Homepage and subscription callbacks
     application.add_handler(CallbackQueryHandler(menu_callback))
 
     # Payments
