@@ -1,135 +1,300 @@
 
-from decimal import Decimal
+from telegram import LabeledPrice
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-from sqlalchemy import select, func
-
-from database import SessionLocal
-from models import (
-    Member,
-    Referral,
-    ReferralEarning,
-    ReferralMonthlyBonus,
-)
+from config import settings
 from design import brand_message
+from content_service import (
+    get_content_item,
+    record_content_purchase,
+)
+from payment_service import process_star_payment
 
 
-STARS_PER_RAND = Decimal("5")
-MINIMUM_WITHDRAWAL_STARS = 500
+async def send_subscription_invoice(
+    chat_id,
+    context,
+    package_days,
+):
+    prices = {
+        7: settings.SUBSCRIPTION_7_DAY_STARS,
+        30: settings.SUBSCRIPTION_30_DAY_STARS,
+    }
+
+    if package_days not in prices:
+        return
+
+    amount = prices[package_days]
+
+    await context.bot.send_invoice(
+        chat_id=chat_id,
+        title=f"MILK MAID — {package_days} Day Subscription",
+        description=f"{package_days} days of MILK MAID membership.",
+        payload=f"subscription:{package_days}",
+        provider_token="",
+        currency="XTR",
+        prices=[
+            LabeledPrice(
+                label=f"{package_days} Day Subscription",
+                amount=amount,
+            )
+        ],
+    )
 
 
-def stars_to_zar(stars):
-    return Decimal(stars) / STARS_PER_RAND
+async def send_content_invoice(
+    chat_id,
+    telegram_id,
+    context,
+    item_id,
+):
+    item = await get_content_item(item_id)
 
-
-async def referral_handler(update, context):
-    user_id = update.effective_user.id
-
-    async with SessionLocal() as session:
-        member_result = await session.execute(
-            select(Member).where(Member.telegram_id == user_id)
+    if item is None:
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=brand_message(
+                "UNAVAILABLE",
+                "This premium content is no longer available.",
+            ),
         )
-        member = member_result.scalar_one_or_none()
+        return
 
-        if not member:
-            await update.effective_message.reply_text(
-                brand_message("ACCOUNT REQUIRED", "Please use /start first.")
+    await context.bot.send_invoice(
+        chat_id=chat_id,
+        title=item.title[:32],
+        description=(
+            item.description[:255]
+            if item.description
+            else "Unlock this premium content permanently."
+        ),
+        payload=f"content:{item.id}",
+        provider_token="",
+        currency="XTR",
+        prices=[
+            LabeledPrice(
+                label=item.title[:32],
+                amount=item.price_stars,
+            )
+        ],
+    )
+
+
+async def precheckout_handler(update, context):
+    query = update.pre_checkout_query
+    payload = query.invoice_payload.split(":")
+
+    if query.currency != "XTR":
+        await query.answer(
+            ok=False,
+            error_message="Invalid payment currency.",
+        )
+        return
+
+    if len(payload) != 2:
+        await query.answer(
+            ok=False,
+            error_message="Invalid payment details.",
+        )
+        return
+
+    payment_type, reference = payload
+
+    try:
+        reference_id = int(reference)
+    except ValueError:
+        await query.answer(
+            ok=False,
+            error_message="Invalid payment details.",
+        )
+        return
+
+    expected_amount = None
+
+    if payment_type == "subscription":
+        prices = {
+            7: settings.SUBSCRIPTION_7_DAY_STARS,
+            30: settings.SUBSCRIPTION_30_DAY_STARS,
+        }
+        expected_amount = prices.get(reference_id)
+
+    elif payment_type == "content":
+        item = await get_content_item(reference_id)
+
+        if item is not None:
+            expected_amount = item.price_stars
+
+    if expected_amount is None:
+        await query.answer(
+            ok=False,
+            error_message="This payment option is unavailable.",
+        )
+        return
+
+    if query.total_amount != expected_amount:
+        await query.answer(
+            ok=False,
+            error_message="Incorrect payment amount.",
+        )
+        return
+
+    await query.answer(ok=True)
+
+
+async def send_purchased_content(
+    chat_id,
+    context,
+    item,
+):
+    caption = brand_message(
+        "PURCHASE COMPLETE",
+        f"{item.title}\n\n"
+        "This content now belongs to you permanently.",
+    )
+
+    if item.content_type == "video":
+        await context.bot.send_video(
+            chat_id=chat_id,
+            video=item.content_file_id,
+            caption=caption,
+        )
+
+    elif item.content_type == "photo":
+        await context.bot.send_photo(
+            chat_id=chat_id,
+            photo=item.content_file_id,
+            caption=caption,
+        )
+
+    else:
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=brand_message(
+                "CONTENT ERROR",
+                "This content format is not supported.",
+            ),
+        )
+
+
+async def successful_payment_handler(update, context):
+    message = update.effective_message
+    payment = message.successful_payment
+
+    payload = payment.invoice_payload.split(":")
+
+    if len(payload) != 2:
+        await message.reply_text(
+            brand_message(
+                "PAYMENT ERROR",
+                "We couldn't identify this payment. Please contact support.",
+            )
+        )
+        return
+
+    payment_type, reference = payload
+
+    try:
+        reference_id = int(reference)
+    except ValueError:
+        await message.reply_text(
+            brand_message(
+                "PAYMENT ERROR",
+                "The payment details are invalid.",
+            )
+        )
+        return
+
+    if payment_type == "subscription":
+        try:
+            processed = await process_star_payment(
+                telegram_id=update.effective_user.id,
+                package_days=reference_id,
+                successful_payment=payment,
+            )
+        except ValueError:
+            processed = False
+
+        if not processed:
+            await message.reply_text(
+                brand_message(
+                    "PAYMENT NOTICE",
+                    "This payment could not be processed or was already recorded. "
+                    "Please contact support if Stars were deducted.",
+                )
             )
             return
 
-        referrals = await session.scalar(
-            select(func.count(Referral.id)).where(
-                Referral.referrer_id == member.id
+        try:
+            invite = await context.bot.create_chat_invite_link(
+                chat_id=settings.CHANNEL_ID,
+                member_limit=1,
             )
-        ) or 0
 
-        earnings_balances = {}
-        bonus_balances = {}
-
-        for status in ("pending", "reserved", "paid_out"):
-            earnings_balances[status] = await session.scalar(
-                select(func.coalesce(func.sum(ReferralEarning.amount), 0))
-                .join(
-                    Referral,
-                    ReferralEarning.referral_id == Referral.id,
+            await message.reply_text(
+                brand_message(
+                    "PAYMENT SUCCESSFUL",
+                    f"Your {reference_id}-day subscription has been recorded.\n\n"
+                    "Use your private invitation link below to enter MILK MAID.",
                 )
-                .where(
-                    Referral.referrer_id == member.id,
-                    ReferralEarning.currency == "XTR",
-                    ReferralEarning.status == status,
+            )
+
+            await message.reply_text(
+                invite.invite_link,
+            )
+
+        except Exception:
+            await message.reply_text(
+                brand_message(
+                    "PAYMENT SUCCESSFUL",
+                    "Your subscription payment was recorded, "
+                    "but we couldn't create your invitation link. "
+                    "Please contact support.",
                 )
-            ) or 0
+            )
 
-            bonus_balances[status] = await session.scalar(
-                select(func.coalesce(func.sum(ReferralMonthlyBonus.amount), 0))
-                .where(
-                    ReferralMonthlyBonus.member_id == member.id,
-                    ReferralMonthlyBonus.status == status,
+        return
+
+    if payment_type == "content":
+        try:
+            processed = await record_content_purchase(
+                telegram_id=update.effective_user.id,
+                item_id=reference_id,
+                successful_payment=payment,
+            )
+        except ValueError:
+            processed = False
+
+        if not processed:
+            await message.reply_text(
+                brand_message(
+                    "PAYMENT NOTICE",
+                    "This purchase could not be processed or was already recorded. "
+                    "Please contact support if Stars were deducted.",
                 )
-            ) or 0
+            )
+            return
 
-    bot_username = (await context.bot.get_me()).username
-    referral_link = f"https://t.me/{bot_username}?start=ref_{user_id}"
+        item = await get_content_item(reference_id)
 
-    available = (
-        earnings_balances["pending"] + bonus_balances["pending"]
-    )
-    reserved = (
-        earnings_balances["reserved"] + bonus_balances["reserved"]
-    )
-    paid_out = (
-        earnings_balances["paid_out"] + bonus_balances["paid_out"]
-    )
+        if item is None:
+            await message.reply_text(
+                brand_message(
+                    "PURCHASE RECORDED",
+                    "Your payment was recorded, but this content is unavailable. "
+                    "Please contact support.",
+                )
+            )
+            return
 
-    message = brand_message(
-        "REFERRALS & REWARDS",
-        (
-            f"SUCCESSFUL REFERRALS: {referrals}\n\n"
-            "AVAILABLE BALANCE\n"
-            f"{available} Stars  |  R{stars_to_zar(available):.2f}\n"
-            f"Includes {bonus_balances['pending']} monthly bonus Stars\n\n"
-            "PENDING WITHDRAWAL\n"
-            f"{reserved} Stars  |  R{stars_to_zar(reserved):.2f}\n\n"
-            "ALREADY PAID OUT\n"
-            f"{paid_out} Stars  |  R{stars_to_zar(paid_out):.2f}\n\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
-            "WITHDRAWAL INFORMATION\n\n"
-            "Minimum: 500 Stars (R100)\n"
-            "Conversion: 5 Stars = R1\n"
-            "Payout currency: ZAR\n\n"
-            "MONTHLY REFERRAL REWARD\n"
-            "The top referrer each month receives "
-            "10 bonus Stars.\n"
-            "Bonus Stars count toward your withdrawal minimum.\n\n"
-            "YOUR PERSONAL REFERRAL LINK\n"
-            f"{referral_link}\n\n"
-            "Share your link and earn 10% "
-            "of qualifying subscription payments."
-        ),
-    )
+        await send_purchased_content(
+            chat_id=message.chat_id,
+            context=context,
+            item=item,
+        )
+        return
 
-    keyboard = InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton(
-                "OPEN REFERRAL LINK",
-                url=referral_link,
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                "REQUEST WITHDRAWAL",
-                callback_data="referral:withdraw",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                "⌂ BACK TO HOME",
-                callback_data="home:back",
-            ),
-        ],
-    ])
-
-    await update.effective_message.reply_text(
-        message,
-        reply_markup=keyboard,
+    await message.reply_text(
+        brand_message(
+            "PAYMENT ERROR",
+            "We don't recognise this payment type. Please contact support.",
+        )
     )
