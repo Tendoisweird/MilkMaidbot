@@ -1,11 +1,12 @@
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 
 from database import SessionLocal
 from models import Subscription, Member
+from design import brand_message
 
 
 logger = logging.getLogger(__name__)
@@ -37,18 +38,20 @@ async def send_subscription_reminders(bot):
             reminder_day = elapsed.days
 
             if reminder_day >= 29 and not subscription.reminder_29_sent:
-                message = (
-                    "❤️ Your MILK MAID subscription expires soon!\n\n"
-                    "This is your final reminder. Renew now to keep "
-                    "your premium access."
+                message = brand_message(
+                    "SUBSCRIPTION EXPIRING",
+                    "This is your final reminder.\n\n"
+                    "Your MILK MAID subscription expires soon. "
+                    "Renew now to keep your premium access.",
                 )
                 reminder_type = 29
 
             elif reminder_day >= 25 and not subscription.reminder_25_sent:
-                message = (
-                    "❤️ Your MILK MAID subscription is nearing its end.\n\n"
+                message = brand_message(
+                    "SUBSCRIPTION REMINDER",
+                    "Your MILK MAID subscription is nearing its end.\n\n"
                     "You have approximately 5 days remaining. "
-                    "Renew early to keep your premium access."
+                    "Renew early to keep your premium access.",
                 )
                 reminder_type = 25
 
