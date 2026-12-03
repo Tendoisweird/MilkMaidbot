@@ -60,14 +60,12 @@ async def content_home_handler(
     )
 
 
-async def show_public_previews(
-    query,
-):
+async def show_public_previews(query):
     items = await list_public_previews()
 
     await query.message.reply_text(
         "PUBLIC PREVIEWS\n\n"
-        "Here you can explore content before purchasing."
+        "Explore content before purchasing."
     )
 
     if not items:
@@ -83,12 +81,13 @@ async def show_public_previews(
         if item.description:
             caption += "\n\n" + item.description
 
-        if item.preview_type == "video":
+        if item.preview_file_id and item.preview_type == "video":
             await query.message.reply_video(
                 video=item.preview_file_id,
                 caption=caption,
             )
-        elif item.preview_type == "photo":
+
+        elif item.preview_file_id and item.preview_type == "photo":
             await query.message.reply_photo(
                 photo=item.preview_file_id,
                 caption=caption,
@@ -230,7 +229,11 @@ async def show_owned_content(query):
         )
 
 
-async def send_owned_content(query, item_id: int):
+async def send_owned_content(
+    query,
+    item_id: int,
+    context: ContextTypes.DEFAULT_TYPE,
+):
     async with SessionLocal() as session:
         result = await session.execute(
             select(ContentItem)
@@ -258,7 +261,7 @@ async def send_owned_content(query, item_id: int):
 
     await send_purchased_content(
         query.message.chat_id,
-        query.get_bot(),
+        context,
         item,
     )
 
@@ -302,4 +305,9 @@ async def content_callback(
 
     elif data.startswith("content:get:"):
         item_id = int(data.split(":")[2])
-        await send_owned_content(query, item_id)
+
+        await send_owned_content(
+            query,
+            item_id,
+            context,
+        )
