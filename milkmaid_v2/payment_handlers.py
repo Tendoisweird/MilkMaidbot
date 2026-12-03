@@ -2,15 +2,19 @@
 from datetime import timezone
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import select
 from telegram import LabeledPrice
 
 from config import settings
+from database import SessionLocal
+from models import GiftSubscription, Member
 from design import brand_message
 from content_service import (
     get_content_item,
     record_content_purchase,
 )
 from payment_service import process_star_payment
+from gift_service import process_gift_payment
 from channel_service import create_member_invite
 
 
@@ -95,6 +99,27 @@ async def send_content_invoice(
     )
 
 
+async def get_gift_checkout_amount(gift_id, telegram_id):
+    """Return the amount only if this user owns a pending gift."""
+
+    async with SessionLocal() as session:
+        result = await session.execute(
+            select(GiftSubscription.amount)
+            .join(
+                Member,
+                GiftSubscription.sender_member_id == Member.id,
+            )
+            .where(
+                GiftSubscription.id == gift_id,
+                GiftSubscription.status == "pending",
+                GiftSubscription.currency == "XTR",
+                Member.telegram_id == telegram_id,
+            )
+        )
+
+        return result.scalar_one_or_none()
+
+
 async def precheckout_handler(update, context):
     query = update.pre_checkout_query
     payload = query.invoice_payload.split(":")
@@ -138,6 +163,24 @@ async def precheckout_handler(update, context):
 
         if item is not None:
             expected_amount = item.price_stars
+
+    elif payment_type == "gift":
+        try:
+            expected_amount = await get_gift_checkout_amount(
+                reference_id,
+                query.from_user.id,
+            )
+        except Exception:
+            expected_amount = None
+
+        if expected_amount is None:
+            await query.answer(
+                ok=False,
+                error_message=(
+                    "This gift is unavailable or does not belong to you."
+                ),
+            )
+            return
 
     if expected_amount is None:
         await query.answer(
@@ -191,6 +234,106 @@ async def send_purchased_content(
         )
 
 
+async def handle_gift_payment(update, context, gift_id):
+    message = update.effective_message
+    payment = message.successful_payment
+
+    try:
+        result = await process_gift_payment(
+            gift_id=gift_id,
+            sender_telegram_id=update.effective_user.id,
+            successful_payment=payment,
+        )
+
+    except ValueError:
+        result = False
+
+    except Exception:
+        result = False
+
+    if not result:
+        await message.reply_text(
+            brand_message(
+                "GIFT PAYMENT NOTICE",
+                "We couldn't process this gift payment or it was "
+                "already recorded. If Stars were deducted, "
+                "please contact support.",
+            )
+        )
+        return
+
+    starts_at = result["starts_at"]
+    expires_at = result["expires_at"]
+    recipient_id = result["recipient_telegram_id"]
+    package_days = result["package_days"]
+
+    if result["queued"]:
+        recipient_text = brand_message(
+            "YOU RECEIVED A GIFT",
+            f"Someone has gifted you a {package_days}-day "
+            "MILK MAID subscription!\n\n"
+            "Your current subscription is still active.\n\n"
+            "Your gifted subscription will start automatically on:\n"
+            f"{format_local_date(starts_at)}\n\n"
+            "It will expire on:\n"
+            f"{format_local_date(expires_at)}",
+        )
+
+    else:
+        recipient_text = brand_message(
+            "YOU RECEIVED A GIFT",
+            f"Someone has gifted you a {package_days}-day "
+            "MILK MAID subscription!\n\n"
+            "Your gift is now active.\n\n"
+            f"Start: {format_local_date(starts_at)}\n"
+            f"Expiry: {format_local_date(expires_at)}",
+        )
+
+    # Notify the recipient.
+    try:
+        await context.bot.send_message(
+            chat_id=recipient_id,
+            text=recipient_text,
+        )
+
+        # Send a private invitation for an immediately active gift.
+        if not result["queued"]:
+            invite_link = await create_member_invite(
+                context.bot,
+                expires_at,
+            )
+
+            await context.bot.send_message(
+                chat_id=recipient_id,
+                text=brand_message(
+                    "YOUR PRIVATE INVITATION",
+                    "Use this link to enter MILK MAID:\n\n"
+                    f"{invite_link}",
+                ),
+            )
+
+    except Exception:
+        # The gift remains paid even if a notification fails.
+        pass
+
+    # Confirm the purchase to the sender.
+    await message.reply_text(
+        brand_message(
+            "GIFT PAYMENT SUCCESSFUL",
+            f"Your {package_days}-day gift has been paid for.\n\n"
+            f"Recipient: {result['recipient_name']}\n"
+            f"Amount: {result['amount']} Stars\n\n"
+            + (
+                "The recipient's current subscription is still running. "
+                "The gift will begin automatically on:\n"
+                f"{format_local_date(starts_at)}"
+                if result["queued"]
+                else "The recipient's gift is now active."
+            ),
+        )
+    )
+
+
 async def successful_payment_handler(update, context):
     message = update.effective_message
     payment = message.successful_payment
@@ -216,6 +359,14 @@ async def successful_payment_handler(update, context):
                 "PAYMENT ERROR",
                 "The payment details are invalid.",
             )
+        )
+        return
+
+    if payment_type == "gift":
+        await handle_gift_payment(
+            update,
+            context,
+            reference_id,
         )
         return
 
