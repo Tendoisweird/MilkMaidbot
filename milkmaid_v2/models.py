@@ -120,6 +120,27 @@ class ReferralEarning(Base):
     )
 
 
+class ReferralMonthlyBonus(Base):
+    """One 10-Star monthly winner bonus, awarded only once per month."""
+
+    __tablename__ = "referral_monthly_bonuses"
+    __table_args__ = (
+        UniqueConstraint("month_key", name="uq_referral_bonus_month"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id"), index=True
+    )
+    month_key: Mapped[str] = mapped_column(String(7))
+    referral_count: Mapped[int] = mapped_column(Integer)
+    amount: Mapped[int] = mapped_column(Integer, default=10)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+
+
 class ReferralWithdrawal(Base):
     __tablename__ = "referral_withdrawals"
 
@@ -149,6 +170,20 @@ class ReferralWithdrawalItem(Base):
     )
 
 
+class ReferralWithdrawalBonusItem(Base):
+    """Links monthly bonus credits to a withdrawal."""
+
+    __tablename__ = "referral_withdrawal_bonus_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    withdrawal_id: Mapped[int] = mapped_column(
+        ForeignKey("referral_withdrawals.id"), index=True
+    )
+    bonus_id: Mapped[int] = mapped_column(
+        ForeignKey("referral_monthly_bonuses.id"), unique=True, index=True
+    )
+
+
 class ContentItem(Base):
     """A photo or video available in the content catalogue."""
 
@@ -158,7 +193,6 @@ class ContentItem(Base):
     title: Mapped[str] = mapped_column(String(160))
     description: Mapped[str] = mapped_column(Text, default="")
 
-    # The full private media file is never used as the public preview.
     content_file_id: Mapped[str] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(20))
 
