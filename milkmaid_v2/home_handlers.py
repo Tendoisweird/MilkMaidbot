@@ -10,6 +10,7 @@ from member_service import register_member, get_member
 from subscription_service import get_active_subscription
 from payment_handlers import send_subscription_invoice
 from referral_service import register_referral
+from referral_handlers import referral_handler
 
 
 def home_keyboard():
@@ -32,6 +33,12 @@ def home_keyboard():
                 callback_data="my_subscription",
             ),
         ],
+        [
+            InlineKeyboardButton(
+                "❤️ My Referrals",
+                callback_data="my_referrals",
+            ),
+        ],
     ])
 
 
@@ -45,7 +52,6 @@ async def start_handler(
 
     await register_member(user)
 
-    # Only attribute a referral when this is a new member.
     if existing_member is None and context.args:
         referral_code = context.args[0]
 
@@ -90,6 +96,9 @@ async def menu_callback(
             context=context,
             package_days=package_days,
         )
+
+    elif query.data == "my_referrals":
+        await referral_handler(update, context)
 
     elif query.data == "my_subscription":
         subscription = await get_active_subscription(
