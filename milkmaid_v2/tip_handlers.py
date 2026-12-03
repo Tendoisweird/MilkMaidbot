@@ -1,3 +1,4 @@
+
 from telegram import LabeledPrice
 from telegram.ext import (
     ConversationHandler,
@@ -62,13 +63,11 @@ async def tip_enter_amount(update, context):
             telegram_id=update.effective_user.id,
             amount=amount,
         )
-
     except ValueError as error:
         await message.reply_text(
             brand_message("TIP NOT READY", str(error))
         )
         return ConversationHandler.END
-
     except Exception:
         await message.reply_text(
             brand_message(
@@ -97,7 +96,6 @@ async def tip_enter_amount(update, context):
                 )
             ],
         )
-
     except Exception:
         try:
             await cancel_pending_tip(
@@ -127,3 +125,23 @@ async def tip_enter_amount(update, context):
     )
 
     return ConversationHandler.END
+
+
+def tip_conversation_handler():
+    return ConversationHandler(
+        entry_points=[
+            CallbackQueryHandler(
+                tip_start,
+                pattern=r"^tip:start$",
+            )
+        ],
+        states={
+            ENTER_TIP_AMOUNT: [
+                MessageHandler(
+                    filters.TEXT & ~filters.COMMAND,
+                    tip_enter_amount,
+                )
+            ]
+        },
+        fallbacks=[],
+    )
