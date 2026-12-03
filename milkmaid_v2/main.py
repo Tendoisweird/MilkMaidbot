@@ -39,7 +39,11 @@ from payment_admin import (
     revenue_handler,
 )
 
-from referral_handlers import referral_handler
+from referral_handlers import (
+    referral_handler,
+    referral_help_callback,
+)
+
 from withdrawal_handlers import (
     withdraw_handler,
     referral_withdraw_callback,
@@ -120,7 +124,7 @@ def main():
     application.add_handler(CommandHandler("payments", payments_handler))
     application.add_handler(CommandHandler("revenue", revenue_handler))
 
-    # Withdrawal administration
+    # Admin withdrawal actions
     application.add_handler(
         CommandHandler("withdrawals", withdrawals_handler)
     )
@@ -134,10 +138,11 @@ def main():
         CommandHandler("paid_withdrawal", paid_withdrawal_handler)
     )
 
-    # Content and referral withdrawal buttons
+    # Content and referral buttons
     application.add_handler(
         CallbackQueryHandler(content_callback, pattern=r"^content:")
     )
+
     application.add_handler(
         CallbackQueryHandler(
             referral_withdraw_callback,
@@ -145,11 +150,21 @@ def main():
         )
     )
 
-    # Homepage and subscription callbacks
+    application.add_handler(
+        CallbackQueryHandler(
+            referral_help_callback,
+            pattern=r"^referral:help$",
+        )
+    )
+
+    # Homepage and remaining menu callbacks
     application.add_handler(CallbackQueryHandler(menu_callback))
 
     # Payments
-    application.add_handler(PreCheckoutQueryHandler(precheckout_handler))
+    application.add_handler(
+        PreCheckoutQueryHandler(precheckout_handler)
+    )
+
     application.add_handler(
         MessageHandler(
             filters.SUCCESSFUL_PAYMENT,
