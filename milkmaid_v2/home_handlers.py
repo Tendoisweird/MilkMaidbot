@@ -1,42 +1,14 @@
 
-from telegram import (
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    Update,
-)
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
+from design import brand_message, home_keyboard
 from member_service import register_member, get_member
 from subscription_service import get_active_subscription
 from payment_handlers import send_subscription_invoice
 from referral_service import register_referral
 from referral_handlers import referral_handler
 from content_handlers import content_home_handler
-
-
-def home_keyboard():
-    return InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton(
-                "SUBSCRIPTION",
-                callback_data="home:subscription",
-            ),
-            InlineKeyboardButton(
-                "DISPLAY CONTENT",
-                callback_data="home:content",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                "REFERRALS & GIFTS",
-                callback_data="home:referrals",
-            ),
-            InlineKeyboardButton(
-                "LOCKED PREMIUM VIDEOS",
-                callback_data="content:locked",
-            ),
-        ],
-    ])
 
 
 def subscription_keyboard():
@@ -61,7 +33,7 @@ def subscription_keyboard():
         ],
         [
             InlineKeyboardButton(
-                "BACK TO HOME",
+                "⌂ BACK TO HOME",
                 callback_data="home:back",
             ),
         ],
@@ -92,9 +64,11 @@ async def start_handler(
                 pass
 
     await update.effective_message.reply_text(
-        "MILK MAID\n\n"
-        "Your premium experience starts here.\n\n"
-        "Choose an option below:",
+        brand_message(
+            "WELCOME",
+            "Your premium experience starts here.\n\n"
+            "Choose an option below.",
+        ),
         reply_markup=home_keyboard(),
     )
 
@@ -110,8 +84,10 @@ async def menu_callback(
 
     if data == "home:subscription":
         await query.message.reply_text(
-            "SUBSCRIPTION PACKAGES\n\n"
-            "Choose your preferred package:",
+            brand_message(
+                "SUBSCRIPTION PACKAGES",
+                "Choose your preferred membership package.",
+            ),
             reply_markup=subscription_keyboard(),
         )
 
@@ -123,8 +99,10 @@ async def menu_callback(
 
     elif data == "home:back":
         await query.message.reply_text(
-            "MILK MAID\n\n"
-            "Choose an option below:",
+            brand_message(
+                "WELCOME",
+                "Choose an option below.",
+            ),
             reply_markup=home_keyboard(),
         )
 
@@ -136,7 +114,10 @@ async def menu_callback(
 
         if package_days not in (7, 30):
             await query.message.reply_text(
-                "That subscription option is unavailable."
+                brand_message(
+                    "UNAVAILABLE",
+                    "That subscription option is unavailable.",
+                )
             )
             return
 
@@ -156,7 +137,11 @@ async def menu_callback(
 
         if subscription is None:
             await query.message.reply_text(
-                "You don't currently have an active subscription."
+                brand_message(
+                    "MY SUBSCRIPTION",
+                    "You don't currently have an active subscription.",
+                ),
+                reply_markup=subscription_keyboard(),
             )
             return
 
@@ -165,7 +150,11 @@ async def menu_callback(
         )
 
         await query.message.reply_text(
-            "Your subscription is active!\n\n"
-            f"Package: {subscription.package_days} days\n"
-            f"Expires: {expiry}"
+            brand_message(
+                "MY SUBSCRIPTION",
+                "STATUS: ACTIVE\n\n"
+                f"Package: {subscription.package_days} days\n"
+                f"Expires: {expiry}",
+            ),
+            reply_markup=subscription_keyboard(),
         )
