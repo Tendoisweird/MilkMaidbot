@@ -7,7 +7,7 @@ from telegram import LabeledPrice
 
 from config import settings
 from database import SessionLocal
-from models import GiftSubscription, Member
+from models import GiftSubscription, Member, Tip
 from design import brand_message
 from content_service import (
     get_content_item,
@@ -15,6 +15,7 @@ from content_service import (
 )
 from payment_service import process_star_payment
 from gift_service import process_gift_payment
+from tip_service import process_tip_payment
 from channel_service import create_member_invite
 
 
@@ -30,11 +31,7 @@ def format_local_date(value):
     )
 
 
-async def send_subscription_invoice(
-    chat_id,
-    context,
-    package_days,
-):
+async def send_subscription_invoice(chat_id, context, package_days):
     prices = {
         7: settings.SUBSCRIPTION_7_DAY_STARS,
         30: settings.SUBSCRIPTION_30_DAY_STARS,
@@ -61,12 +58,7 @@ async def send_subscription_invoice(
     )
 
 
-async def send_content_invoice(
-    chat_id,
-    telegram_id,
-    context,
-    item_id,
-):
+async def send_content_invoice(chat_id, telegram_id, context, item_id):
     item = await get_content_item(item_id)
 
     if item is None:
@@ -100,8 +92,6 @@ async def send_content_invoice(
 
 
 async def get_gift_checkout_amount(gift_id, telegram_id):
-    """Return the amount only if this user owns a pending gift."""
-
     async with SessionLocal() as session:
         result = await session.execute(
             select(GiftSubscription.amount)
@@ -116,7 +106,23 @@ async def get_gift_checkout_amount(gift_id, telegram_id):
                 Member.telegram_id == telegram_id,
             )
         )
+        return result.scalar_one_or_none()
 
+
+async def get_tip_checkout_amount(tip_id, telegram_id):
+    """Return the amount only if this user owns a pending tip."""
+
+    async with SessionLocal() as session:
+        result = await session.execute(
+            select(Tip.amount)
+            .join(Member, Tip.member_id == Member.id)
+            .where(
+                Tip.id == tip_id,
+                Tip.status == "pending",
+                Tip.currency == "XTR",
+                Member.telegram_id == telegram_id,
+            )
+        )
         return result.scalar_one_or_none()
 
 
@@ -160,7 +166,6 @@ async def precheckout_handler(update, context):
 
     elif payment_type == "content":
         item = await get_content_item(reference_id)
-
         if item is not None:
             expected_amount = item.price_stars
 
@@ -182,6 +187,24 @@ async def precheckout_handler(update, context):
             )
             return
 
+    elif payment_type == "tip":
+        try:
+            expected_amount = await get_tip_checkout_amount(
+                reference_id,
+                query.from_user.id,
+            )
+        except Exception:
+            expected_amount = None
+
+        if expected_amount is None:
+            await query.answer(
+                ok=False,
+                error_message=(
+                    "This tip is unavailable or does not belong to you."
+                ),
+            )
+            return
+
     if expected_amount is None:
         await query.answer(
             ok=False,
@@ -199,11 +222,7 @@ async def precheckout_handler(update, context):
     await query.answer(ok=True)
 
 
-async def send_purchased_content(
-    chat_id,
-    context,
-    item,
-):
+async def send_purchased_content(chat_id, context, item):
     caption = brand_message(
         "PURCHASE COMPLETE",
         f"{item.title}\n\n"
@@ -244,10 +263,8 @@ async def handle_gift_payment(update, context, gift_id):
             sender_telegram_id=update.effective_user.id,
             successful_payment=payment,
         )
-
     except ValueError:
         result = False
-
     except Exception:
         result = False
 
@@ -278,7 +295,6 @@ async def handle_gift_payment(update, context, gift_id):
             "It will expire on:\n"
             f"{format_local_date(expires_at)}",
         )
-
     else:
         recipient_text = brand_message(
             "YOU RECEIVED A GIFT",
@@ -289,14 +305,12 @@ async def handle_gift_payment(update, context, gift_id):
             f"Expiry: {format_local_date(expires_at)}",
         )
 
-    # Notify the recipient.
     try:
         await context.bot.send_message(
             chat_id=recipient_id,
             text=recipient_text,
         )
 
-        # Send a private invitation for an immediately active gift.
         if not result["queued"]:
             invite_link = await create_member_invite(
                 context.bot,
@@ -311,12 +325,9 @@ async def handle_gift_payment(update, context, gift_id):
                     f"{invite_link}",
                 ),
             )
-
     except Exception:
-        # The gift remains paid even if a notification fails.
         pass
 
-    # Confirm the purchase to the sender.
     await message.reply_text(
         brand_message(
             "GIFT PAYMENT SUCCESSFUL",
@@ -334,10 +345,44 @@ async def handle_gift_payment(update, context, gift_id):
     )
 
 
-async def successful_payment_handler(update, context):
+async def handle_tip_payment(update, context, tip_id):
     message = update.effective_message
     payment = message.successful_payment
 
+    try:
+        result = await process_tip_payment(
+            tip_id=tip_id,
+            telegram_id=update.effective_user.id,
+            successful_payment=payment,
+        )
+    except ValueError:
+        result = False
+    except Exception:
+        result = False
+
+    if not result:
+        await message.reply_text(
+            brand_message(
+                "TIP PAYMENT NOTICE",
+                "We couldn't record this tip or it was already processed. "
+                "If Stars were deducted, please contact support.",
+            )
+        )
+        return
+
+    await message.reply_text(
+        brand_message(
+            "THANK YOU FOR YOUR SUPPORT",
+            f"Your {result['amount']} Stars tip has been received.\n\n"
+            "Your support helps keep MILK MAID running.\n\n"
+            "Thank you for supporting us.",
+        )
+    )
+
+
+async def successful_payment_handler(update, context):
+    message = update.effective_message
+    payment = message.successful_payment
     payload = payment.invoice_payload.split(":")
 
     if len(payload) != 2:
@@ -363,11 +408,11 @@ async def successful_payment_handler(update, context):
         return
 
     if payment_type == "gift":
-        await handle_gift_payment(
-            update,
-            context,
-            reference_id,
-        )
+        await handle_gift_payment(update, context, reference_id)
+        return
+
+    if payment_type == "tip":
+        await handle_tip_payment(update, context, reference_id)
         return
 
     if payment_type == "subscription":
@@ -435,7 +480,6 @@ async def successful_payment_handler(update, context):
                     "Please contact support.",
                 )
             )
-
         return
 
     if payment_type == "content":
