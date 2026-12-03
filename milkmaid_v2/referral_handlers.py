@@ -129,6 +129,12 @@ async def referral_handler(update, context):
         ],
         [
             InlineKeyboardButton(
+                "HELP & INFORMATION",
+                callback_data="referral:help",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
                 "⌂ BACK TO HOME",
                 callback_data="home:back",
             ),
@@ -137,5 +143,60 @@ async def referral_handler(update, context):
 
     await update.effective_message.reply_text(
         message,
+        reply_markup=keyboard,
+    )
+
+
+async def referral_help_callback(update, context):
+    query = update.callback_query
+    await query.answer()
+
+    help_text = (
+        "HOW TO GIFT\n\n"
+        "1. Select GIFT A SUBSCRIPTION.\n"
+        "2. Choose 7 days or 30 days.\n"
+        "3. Enter the recipient's @username or numeric Telegram ID.\n"
+        "4. Complete the Stars payment.\n\n"
+        "The recipient must have opened MILK MAID and pressed START "
+        "before you can send a gift.\n\n"
+        "HOW TO RECEIVE\n\n"
+        "Open MILK MAID and press START. Give the sender your Telegram "
+        "username or numeric Telegram ID. When the sender pays, "
+        "we will notify you.\n\n"
+        "If you already have an active subscription, your gift waits "
+        "until your current subscription expires. It will not replace "
+        "your existing access.\n\n"
+        "WITHDRAW EARNINGS\n\n"
+        "Minimum withdrawal: 500 Stars (R100).\n"
+        "Conversion rate: 5 earned Stars = R1.\n"
+        "Payout currency: South African Rand (ZAR).\n\n"
+        "Request a withdrawal when your available balance reaches "
+        "the minimum. Your request will be reviewed and paid manually. "
+        "Reserved earnings remain pending until the request is processed.\n\n"
+        "REWARD RULES\n\n"
+        "• Earn 10% of qualifying subscription payments made by "
+        "people who joined through your referral link.\n"
+        "• The number-one referrer each month receives 10 bonus Stars.\n"
+        "• Monthly bonus Stars count toward your withdrawal minimum.\n"
+        "• Referral rewards are separate from gift payments.\n"
+    )
+
+    keyboard = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(
+                "‹ BACK TO REFERRALS",
+                callback_data="my_referrals",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
+                "⌂ BACK TO HOME",
+                callback_data="home:back",
+            ),
+        ],
+    ])
+
+    await query.message.reply_text(
+        brand_message("HELP & INFORMATION", help_text),
         reply_markup=keyboard,
     )
