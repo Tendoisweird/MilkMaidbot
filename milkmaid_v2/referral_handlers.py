@@ -1,10 +1,12 @@
 
 from decimal import Decimal
 
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy import select, func
 
 from database import SessionLocal
 from models import Member, Referral, ReferralEarning
+from design import brand_message
 
 
 STARS_PER_RAND = Decimal("5")
@@ -28,7 +30,10 @@ async def referral_handler(update, context):
 
         if not member:
             await update.effective_message.reply_text(
-                "Please use /start first."
+                brand_message(
+                    "ACCOUNT REQUIRED",
+                    "Please use /start first.",
+                )
             )
             return
 
@@ -67,20 +72,50 @@ async def referral_handler(update, context):
     reserved = balances["reserved"]
     paid_out = balances["paid_out"]
 
+    message = brand_message(
+        "REFERRALS & REWARDS",
+        (
+            f"SUCCESSFUL REFERRALS: {referrals or 0}\n\n"
+            "AVAILABLE BALANCE\n"
+            f"{available} Stars  |  R{stars_to_zar(available):.2f}\n\n"
+            "PENDING WITHDRAWAL\n"
+            f"{reserved} Stars  |  R{stars_to_zar(reserved):.2f}\n\n"
+            "ALREADY PAID OUT\n"
+            f"{paid_out} Stars  |  R{stars_to_zar(paid_out):.2f}\n\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "WITHDRAWAL INFORMATION\n\n"
+            "Minimum: 500 Stars (R100)\n"
+            "Conversion: 5 Stars = R1\n"
+            "Payout currency: ZAR\n\n"
+            "YOUR PERSONAL REFERRAL LINK\n"
+            f"{referral_link}\n\n"
+            "Share your link and earn 10% "
+            "of qualifying subscription payments."
+        ),
+    )
+
+    keyboard = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(
+                "OPEN REFERRAL LINK",
+                url=referral_link,
+            ),
+        ],
+        [
+            InlineKeyboardButton(
+                "REQUEST WITHDRAWAL",
+                callback_data="referral:withdraw",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
+                "⌂ BACK TO HOME",
+                callback_data="home:back",
+            ),
+        ],
+    ])
+
     await update.effective_message.reply_text(
-        "❤️ YOUR REFERRAL DASHBOARD ❤️\n\n"
-        f"Successful referrals: {referrals or 0}\n\n"
-        "AVAILABLE BALANCE\n"
-        f"{available} Stars = R{stars_to_zar(available):.2f}\n\n"
-        "PENDING WITHDRAWAL\n"
-        f"{reserved} Stars = R{stars_to_zar(reserved):.2f}\n\n"
-        "ALREADY PAID OUT\n"
-        f"{paid_out} Stars = R{stars_to_zar(paid_out):.2f}\n\n"
-        "Minimum withdrawal: 500 Stars (R100)\n"
-        "Conversion: 5 Stars = R1\n"
-        "Payout method: ZAR\n\n"
-        "Your referral link:\n"
-        f"{referral_link}\n\n"
-        "Use /withdraw when your available balance "
-        "reaches 500 Stars."
+        message,
+        reply_markup=keyboard,
     )
