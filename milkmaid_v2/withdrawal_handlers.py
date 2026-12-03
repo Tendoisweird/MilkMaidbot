@@ -10,12 +10,13 @@ from config import settings
 from database import SessionLocal
 from models import Member, ReferralWithdrawal
 from withdrawal_service import request_withdrawal
+from design import brand_message
 
 
 logger = logging.getLogger(__name__)
 
 
-async def withdraw_handler(
+async def process_withdrawal(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
 ):
@@ -23,7 +24,9 @@ async def withdraw_handler(
 
     success, message = await request_withdrawal(user.id)
 
-    await update.effective_message.reply_text(message)
+    await update.effective_message.reply_text(
+        brand_message("WITHDRAWAL REQUEST", message)
+    )
 
     if not success:
         return
@@ -58,18 +61,18 @@ async def withdraw_handler(
 
         await context.bot.send_message(
             chat_id=settings.OWNER_ID,
-            text=(
-                "🔔 NEW MILK MAID WITHDRAWAL REQUEST\n\n"
-                f"Request ID: #{withdrawal_id}\n"
-                f"Member: {user.full_name}\n"
-                f"Telegram ID: {user.id}\n"
-                f"Stars: {stars}\n"
-                f"Estimated payout: R{zar:.2f}\n"
-                "Status: Pending approval\n\n"
-                "Use:\n"
-                "/withdrawals\n\n"
-                f"Approve: /approve_withdrawal {withdrawal_id}\n"
-                f"Reject: /reject_withdrawal {withdrawal_id} reason"
+            text=brand_message(
+                "NEW WITHDRAWAL REQUEST",
+                f"REQUEST ID: #{withdrawal_id}\n"
+                f"MEMBER: {user.full_name}\n"
+                f"TELEGRAM ID: {user.id}\n"
+                f"STARS: {stars}\n"
+                f"ESTIMATED PAYOUT: R{zar:.2f}\n"
+                "STATUS: PENDING APPROVAL\n\n"
+                "ADMIN ACTIONS\n"
+                "/withdrawals\n"
+                f"/approve_withdrawal {withdrawal_id}\n"
+                f"/reject_withdrawal {withdrawal_id} reason",
             ),
         )
 
@@ -78,3 +81,19 @@ async def withdraw_handler(
             "Could not notify admin about withdrawal from user %s",
             user.id,
         )
+
+
+async def withdraw_handler(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+):
+    await process_withdrawal(update, context)
+
+
+async def referral_withdraw_callback(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+):
+    query = update.callback_query
+    await query.answer()
+    await process_withdrawal(update, context)
