@@ -16,6 +16,7 @@ from database import init_database, close_database
 from home_handlers import start_handler, menu_callback
 from content_handlers import content_home_handler, content_callback
 from content_admin import content_upload_conversation
+from gift_handlers import gift_conversation_handler
 
 from payment_handlers import (
     precheckout_handler,
@@ -101,6 +102,9 @@ def main():
 
     # Admin content upload conversation
     application.add_handler(content_upload_conversation())
+
+    # Gift subscription conversation
+    application.add_handler(gift_conversation_handler())
 
     # Member commands
     application.add_handler(CommandHandler("start", start_handler))
