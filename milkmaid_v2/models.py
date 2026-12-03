@@ -11,6 +11,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -28,18 +29,12 @@ class Member(Base):
     telegram_id: Mapped[int] = mapped_column(
         BigInteger, unique=True, index=True
     )
-    username: Mapped[str | None] = mapped_column(
-        String(100), nullable=True
-    )
-    first_name: Mapped[str | None] = mapped_column(
-        String(100), nullable=True
-    )
+    username: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    first_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     joined_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
-    is_blocked: Mapped[bool] = mapped_column(
-        Boolean, default=False
-    )
+    is_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
 
     subscriptions: Mapped[list["Subscription"]] = relationship(
         back_populates="member"
@@ -50,51 +45,32 @@ class Subscription(Base):
     __tablename__ = "subscriptions"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    member_id: Mapped[int] = mapped_column(
-        ForeignKey("members.id"), index=True
-    )
+    member_id: Mapped[int] = mapped_column(ForeignKey("members.id"), index=True)
     package_days: Mapped[int] = mapped_column(Integer)
-    starts_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True)
-    )
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), index=True
     )
-    is_active: Mapped[bool] = mapped_column(
-        Boolean, default=True
-    )
-    reminder_25_sent: Mapped[bool] = mapped_column(
-        Boolean, default=False, nullable=False
-    )
-    reminder_29_sent: Mapped[bool] = mapped_column(
-        Boolean, default=False, nullable=False
-    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    reminder_25_sent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    reminder_29_sent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
-    member: Mapped["Member"] = relationship(
-        back_populates="subscriptions"
-    )
+    member: Mapped["Member"] = relationship(back_populates="subscriptions")
 
 
 class Payment(Base):
     __tablename__ = "payments"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    member_id: Mapped[int] = mapped_column(
-        ForeignKey("members.id"), index=True
-    )
+    member_id: Mapped[int] = mapped_column(ForeignKey("members.id"), index=True)
     amount: Mapped[int] = mapped_column(Integer)
     package_days: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(10))
     payment_method: Mapped[str] = mapped_column(String(30))
-
-    # A Telegram charge reference must never be recorded twice.
     reference: Mapped[str | None] = mapped_column(
         String(150), nullable=True, unique=True
     )
-
-    status: Mapped[str] = mapped_column(
-        String(30), default="pending"
-    )
+    status: Mapped[str] = mapped_column(String(30), default="pending")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
@@ -104,9 +80,7 @@ class WalletTransaction(Base):
     __tablename__ = "wallet_transactions"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    member_id: Mapped[int] = mapped_column(
-        ForeignKey("members.id"), index=True
-    )
+    member_id: Mapped[int] = mapped_column(ForeignKey("members.id"), index=True)
     amount: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(10))
     transaction_type: Mapped[str] = mapped_column(String(30))
@@ -120,13 +94,9 @@ class Referral(Base):
     __tablename__ = "referrals"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    referrer_id: Mapped[int] = mapped_column(
-        ForeignKey("members.id"), index=True
-    )
+    referrer_id: Mapped[int] = mapped_column(ForeignKey("members.id"), index=True)
     referred_member_id: Mapped[int] = mapped_column(
-        ForeignKey("members.id"),
-        unique=True,
-        index=True,
+        ForeignKey("members.id"), unique=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
@@ -137,20 +107,14 @@ class ReferralEarning(Base):
     __tablename__ = "referral_earnings"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    referral_id: Mapped[int] = mapped_column(
-        ForeignKey("referrals.id"), index=True
-    )
+    referral_id: Mapped[int] = mapped_column(ForeignKey("referrals.id"), index=True)
     payment_id: Mapped[int] = mapped_column(
         ForeignKey("payments.id"), unique=True
     )
     amount: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(10))
-    commission_percent: Mapped[int] = mapped_column(
-        Integer, default=10
-    )
-    status: Mapped[str] = mapped_column(
-        String(20), default="pending"
-    )
+    commission_percent: Mapped[int] = mapped_column(Integer, default=10)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
@@ -160,31 +124,17 @@ class ReferralWithdrawal(Base):
     __tablename__ = "referral_withdrawals"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    member_id: Mapped[int] = mapped_column(
-        ForeignKey("members.id"), index=True
-    )
+    member_id: Mapped[int] = mapped_column(ForeignKey("members.id"), index=True)
     stars_amount: Mapped[int] = mapped_column(Integer)
-    zar_amount: Mapped[Decimal | None] = mapped_column(
-        Numeric(12, 2), nullable=True
-    )
-    status: Mapped[str] = mapped_column(
-        String(20), default="pending", index=True
-    )
-    payment_reference: Mapped[str | None] = mapped_column(
-        String(150), nullable=True
-    )
-    admin_note: Mapped[str | None] = mapped_column(
-        Text, nullable=True
-    )
+    zar_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    payment_reference: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     requested_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now
     )
-    reviewed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    paid_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ReferralWithdrawalItem(Base):
@@ -196,4 +146,65 @@ class ReferralWithdrawalItem(Base):
     )
     earning_id: Mapped[int] = mapped_column(
         ForeignKey("referral_earnings.id"), index=True
+    )
+
+
+class ContentItem(Base):
+    """A photo or video available in the content catalogue."""
+
+    __tablename__ = "content_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+
+    # The full private media file is never used as the public preview.
+    content_file_id: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(20))
+
+    preview_file_id: Mapped[str | None] = mapped_column(
+        String(255), nullable=True
+    )
+    preview_type: Mapped[str | None] = mapped_column(
+        String(20), nullable=True
+    )
+
+    price_stars: Mapped[int] = mapped_column(Integer)
+    is_public_preview: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
+    )
+
+
+class ContentPurchase(Base):
+    """Permanent ownership of a separately purchased content item."""
+
+    __tablename__ = "content_purchases"
+    __table_args__ = (
+        UniqueConstraint(
+            "member_id",
+            "content_item_id",
+            name="uq_content_purchase_member_item",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id"), index=True
+    )
+    content_item_id: Mapped[int] = mapped_column(
+        ForeignKey("content_items.id"), index=True
+    )
+    price_stars: Mapped[int] = mapped_column(Integer)
+    currency: Mapped[str] = mapped_column(String(10), default="XTR")
+    telegram_charge_id: Mapped[str] = mapped_column(
+        String(150), unique=True
+    )
+    purchased_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now
     )
