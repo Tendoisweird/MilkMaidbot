@@ -1,4 +1,3 @@
-
 from sqlalchemy import select
 
 from database import SessionLocal
@@ -20,9 +19,9 @@ async def request_withdrawal(telegram_id: int):
     async with SessionLocal() as session:
         async with session.begin():
             member_result = await session.execute(
-                select(Member).where(
-                    Member.telegram_id == telegram_id
-                )
+                select(Member)
+                .where(Member.telegram_id == telegram_id)
+                .with_for_update()
             )
             member = member_result.scalar_one_or_none()
 
