@@ -119,6 +119,7 @@ async def record_paid_media_purchase(
     """
     Record a purchase reported by Telegram's native paid-media update.
     Telegram itself handles the Stars payment and unlocks the media.
+    Supports both photos and videos.
     """
 
     expected_payload = f"content:{item_id}:{telegram_id}"
@@ -128,12 +129,11 @@ async def record_paid_media_purchase(
 
     item = await get_content_item(item_id)
 
-    if item is None or item.content_type != "video":
-        raise ValueError("Paid video is unavailable.")
+    if item is None or item.content_type not in ("photo", "video"):
+        raise ValueError("Paid media is unavailable.")
 
-    # Telegram's paid-media purchase update does not provide the
-    # SuccessfulPayment charge ID used by ordinary invoices.
-    # This unique internal reference prevents duplicate records.
+    # Native paid-media updates do not provide the ordinary invoice
+    # payment charge ID. Use a unique internal purchase reference.
     purchase_reference = f"paidmedia:{payload}"
 
     try:
@@ -170,15 +170,15 @@ async def record_paid_media_purchase(
                 if owned.scalar_one_or_none():
                     return False
 
-                session.add(
-                    ContentPurchase(
-                        member_id=member.id,
-                        content_item_id=item_id,
-                        price_stars=item.price_stars,
-                        currency="XTR",
-                        telegram_charge_id=purchase_reference,
-                    )
+                purchase = ContentPurchase(
+                    member_id=member.id,
+                    content_item_id=item_id,
+                    price_stars=item.price_stars,
+                    currency="XTR",
+                    telegram_charge_id=purchase_reference,
                 )
+
+                session.add(purchase)
 
         return True
 
@@ -195,6 +195,8 @@ async def record_content_purchase(
     item_id: int,
     successful_payment,
 ):
+    """Legacy ordinary-invoice purchase recording."""
+
     item = await get_content_item(item_id)
 
     if item is None:
