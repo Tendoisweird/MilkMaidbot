@@ -7,6 +7,7 @@ from telegram.ext import (
     CommandHandler,
     MessageHandler,
     PreCheckoutQueryHandler,
+    PaidMediaPurchasedHandler,
     filters,
 )
 
@@ -22,6 +23,7 @@ from tip_handlers import tip_conversation_handler
 from payment_handlers import (
     precheckout_handler,
     successful_payment_handler,
+    paid_media_purchased_handler,
 )
 
 from expiry_job import check_expired_members
@@ -164,7 +166,7 @@ def main():
     # Homepage and remaining menu callbacks
     application.add_handler(CallbackQueryHandler(menu_callback))
 
-    # Payments
+    # Ordinary invoice payments
     application.add_handler(
         PreCheckoutQueryHandler(precheckout_handler)
     )
@@ -174,6 +176,11 @@ def main():
             filters.SUCCESSFUL_PAYMENT,
             successful_payment_handler,
         )
+    )
+
+    # Native Telegram paid-media purchases (photos and videos)
+    application.add_handler(
+        PaidMediaPurchasedHandler(paid_media_purchased_handler)
     )
 
     logger.info("MILK MAID bot is starting")
