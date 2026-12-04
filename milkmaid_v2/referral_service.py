@@ -78,6 +78,7 @@ async def record_referral_commission(payment_id: int):
             select(Payment).where(
                 Payment.id == payment_id,
                 Payment.status == "paid",
+                Payment.payment_method == "telegram_stars",
             )
         )
         payment = payment_result.scalar_one_or_none()
@@ -125,17 +126,65 @@ async def record_referral_commission(payment_id: int):
             return False
 
 
+async def recover_missing_referral_commissions():
+    """
+    Find paid subscription payments with a referral but no
+    corresponding commission, then safely retry recording them.
+    """
+
+    async with SessionLocal() as session:
+        result = await session.execute(
+            select(Payment.id)
+            .join(
+                Referral,
+                Referral.referred_member_id == Payment.member_id,
+            )
+            .outerjoin(
+                ReferralEarning,
+                ReferralEarning.payment_id == Payment.id,
+            )
+            .where(
+                Payment.status == "paid",
+                Payment.payment_method == "telegram_stars",
+                ReferralEarning.id.is_(None),
+            )
+            .order_by(Payment.id.asc())
+            .limit(100)
+        )
+
+        payment_ids = result.scalars().all()
+
+    recovered = 0
+
+    for payment_id in payment_ids:
+        try:
+            recorded = await record_referral_commission(payment_id)
+
+            if recorded:
+                recovered += 1
+
+        except Exception:
+            logger.exception(
+                "Referral commission recovery failed for payment %s",
+                payment_id,
+            )
+
+    if recovered:
+        logger.info(
+            "Recovered %s missing referral commissions.",
+            recovered,
+        )
+
+    return recovered
+
+
 async def award_monthly_referral_bonus(month_key: str):
     """
     Award one 10-Star bonus to the month's top referrer.
 
-    month_key must use YYYY-MM format.
-    Only referrals created during that South African calendar
-    month are counted.
-
-    Ties are broken by the earliest time the winner reached
-    the tied referral total. Identical timestamps are broken
-    by the lower member ID.
+    Counts referrals in the South African calendar month.
+    Ties are broken by earliest final referral timestamp,
+    then by lower member ID.
     """
 
     try:
@@ -242,13 +291,6 @@ async def award_monthly_referral_bonus(month_key: str):
 
 
 async def award_previous_month_referral_bonus():
-    """
-    Check the previous South African calendar month.
-
-    Safe to run repeatedly: the unique month constraint prevents
-    duplicate rewards.
-    """
-
     now = datetime.now(SOUTH_AFRICA_TZ)
 
     if now.month == 1:
