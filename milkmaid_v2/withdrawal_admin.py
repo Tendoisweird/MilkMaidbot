@@ -288,6 +288,15 @@ async def paid_withdrawal_handler(update, context):
         )
         return
 
+    if len(payment_reference) > 150:
+        await update.effective_message.reply_text(
+            brand_message(
+                "INVALID REFERENCE",
+                "The payment reference is too long.",
+            )
+        )
+        return
+
     paid = False
 
     async with SessionLocal() as session:
@@ -306,65 +315,82 @@ async def paid_withdrawal_handler(update, context):
             elif withdrawal.zar_amount is None:
                 message = "This withdrawal has no approved ZAR amount."
             else:
-                items_result = await session.execute(
-                    select(ReferralWithdrawalItem).where(
-                        ReferralWithdrawalItem.withdrawal_id == withdrawal.id
-                    )
+                duplicate_result = await session.execute(
+                    select(ReferralWithdrawal.id).where(
+                        ReferralWithdrawal.payment_reference
+                        == payment_reference,
+                        ReferralWithdrawal.id != withdrawal_id,
+                    ).limit(1)
                 )
-                items = items_result.scalars().all()
+                duplicate_id = duplicate_result.scalar_one_or_none()
 
-                bonus_items_result = await session.execute(
-                    select(ReferralWithdrawalBonusItem).where(
-                        ReferralWithdrawalBonusItem.withdrawal_id
-                        == withdrawal.id
+                if duplicate_id is not None:
+                    message = (
+                        "This payment reference has already been used "
+                        f"for withdrawal #{duplicate_id}. "
+                        "Use the correct unique payment reference."
                     )
-                )
-                bonus_items = bonus_items_result.scalars().all()
-
-                if not items and not bonus_items:
-                    raise ValueError(
-                        "No earnings or bonuses are linked to this withdrawal."
-                    )
-
-                for item in items:
-                    earning_result = await session.execute(
-                        select(ReferralEarning)
-                        .where(ReferralEarning.id == item.earning_id)
-                        .with_for_update()
-                    )
-                    earning = earning_result.scalar_one_or_none()
-
-                    if earning is None or earning.status != "reserved":
-                        raise ValueError(
-                            "Withdrawal earnings are not reserved correctly."
+                else:
+                    items_result = await session.execute(
+                        select(ReferralWithdrawalItem).where(
+                            ReferralWithdrawalItem.withdrawal_id
+                            == withdrawal.id
                         )
-                    earning.status = "paid_out"
-
-                for item in bonus_items:
-                    bonus_result = await session.execute(
-                        select(ReferralMonthlyBonus)
-                        .where(ReferralMonthlyBonus.id == item.bonus_id)
-                        .with_for_update()
                     )
-                    bonus = bonus_result.scalar_one_or_none()
+                    items = items_result.scalars().all()
 
-                    if bonus is None or bonus.status != "reserved":
-                        raise ValueError(
-                            "Withdrawal bonus is not reserved correctly."
+                    bonus_items_result = await session.execute(
+                        select(ReferralWithdrawalBonusItem).where(
+                            ReferralWithdrawalBonusItem.withdrawal_id
+                            == withdrawal.id
                         )
-                    bonus.status = "paid_out"
+                    )
+                    bonus_items = bonus_items_result.scalars().all()
 
-                withdrawal.status = "paid"
-                withdrawal.payment_reference = payment_reference
-                withdrawal.paid_at = datetime.now(timezone.utc)
+                    if not items and not bonus_items:
+                        raise ValueError(
+                            "No earnings or bonuses are linked to this withdrawal."
+                        )
 
-                message = (
-                    f"WITHDRAWAL #{withdrawal.id} MARKED AS PAID\n\n"
-                    f"Stars settled: {withdrawal.stars_amount}\n"
-                    f"ZAR paid: R{withdrawal.zar_amount:.2f}\n"
-                    f"Reference: {payment_reference}"
-                )
-                paid = True
+                    for item in items:
+                        earning_result = await session.execute(
+                            select(ReferralEarning)
+                            .where(ReferralEarning.id == item.earning_id)
+                            .with_for_update()
+                        )
+                        earning = earning_result.scalar_one_or_none()
+
+                        if earning is None or earning.status != "reserved":
+                            raise ValueError(
+                                "Withdrawal earnings are not reserved correctly."
+                            )
+                        earning.status = "paid_out"
+
+                    for item in bonus_items:
+                        bonus_result = await session.execute(
+                            select(ReferralMonthlyBonus)
+                            .where(ReferralMonthlyBonus.id == item.bonus_id)
+                            .with_for_update()
+                        )
+                        bonus = bonus_result.scalar_one_or_none()
+
+                        if bonus is None or bonus.status != "reserved":
+                            raise ValueError(
+                                "Withdrawal bonus is not reserved correctly."
+                            )
+                        bonus.status = "paid_out"
+
+                    withdrawal.status = "paid"
+                    withdrawal.payment_reference = payment_reference
+                    withdrawal.paid_at = datetime.now(timezone.utc)
+
+                    message = (
+                        f"WITHDRAWAL #{withdrawal.id} MARKED AS PAID\n\n"
+                        f"Stars settled: {withdrawal.stars_amount}\n"
+                        f"ZAR paid: R{withdrawal.zar_amount:.2f}\n"
+                        f"Reference: {payment_reference}"
+                    )
+                    paid = True
 
     await update.effective_message.reply_text(
         brand_message("PAYMENT CONFIRMATION", message)
