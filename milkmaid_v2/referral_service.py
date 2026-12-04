@@ -1,5 +1,9 @@
 
-from sqlalchemy import select
+import logging
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 
 from database import SessionLocal
@@ -7,11 +11,16 @@ from models import (
     Member,
     Referral,
     ReferralEarning,
+    ReferralMonthlyBonus,
     Payment,
 )
 
 
+logger = logging.getLogger(__name__)
+
 COMMISSION_PERCENT = 10
+MONTHLY_REFERRAL_BONUS = 10
+SOUTH_AFRICA_TZ = ZoneInfo("Africa/Johannesburg")
 
 
 async def register_referral(
@@ -114,3 +123,141 @@ async def record_referral_commission(payment_id: int):
         except IntegrityError:
             await session.rollback()
             return False
+
+
+async def award_monthly_referral_bonus(month_key: str):
+    """
+    Award one 10-Star bonus to the month's top referrer.
+
+    month_key must use YYYY-MM format.
+    Only referrals created during that South African calendar
+    month are counted.
+
+    Ties are broken by the earliest time the winner reached
+    the tied referral total. Identical timestamps are broken
+    by the lower member ID.
+    """
+
+    try:
+        year, month = map(int, month_key.split("-"))
+
+        if not 1 <= month <= 12:
+            raise ValueError
+
+        start_local = datetime(
+            year, month, 1,
+            tzinfo=SOUTH_AFRICA_TZ,
+        )
+
+        if month == 12:
+            end_local = datetime(
+                year + 1, 1, 1,
+                tzinfo=SOUTH_AFRICA_TZ,
+            )
+        else:
+            end_local = datetime(
+                year, month + 1, 1,
+                tzinfo=SOUTH_AFRICA_TZ,
+            )
+
+    except (ValueError, TypeError):
+        raise ValueError("Invalid month. Use YYYY-MM.")
+
+    start_utc = start_local.astimezone(timezone.utc)
+    end_utc = end_local.astimezone(timezone.utc)
+
+    try:
+        async with SessionLocal() as session:
+            async with session.begin():
+
+                existing_bonus = await session.execute(
+                    select(ReferralMonthlyBonus.id).where(
+                        ReferralMonthlyBonus.month_key == month_key
+                    )
+                )
+
+                if existing_bonus.scalar_one_or_none():
+                    return False
+
+                leaderboard = await session.execute(
+                    select(
+                        Referral.referrer_id,
+                        func.count(Referral.id).label(
+                            "referral_count"
+                        ),
+                        func.max(Referral.created_at).label(
+                            "reached_at"
+                        ),
+                    )
+                    .where(
+                        Referral.created_at >= start_utc,
+                        Referral.created_at < end_utc,
+                    )
+                    .group_by(Referral.referrer_id)
+                    .order_by(
+                        func.count(Referral.id).desc(),
+                        func.max(Referral.created_at).asc(),
+                        Referral.referrer_id.asc(),
+                    )
+                    .limit(1)
+                )
+
+                winner = leaderboard.first()
+
+                if winner is None:
+                    logger.info(
+                        "No referrals recorded for %s. "
+                        "No monthly bonus awarded.",
+                        month_key,
+                    )
+                    return False
+
+                bonus = ReferralMonthlyBonus(
+                    member_id=winner.referrer_id,
+                    month_key=month_key,
+                    referral_count=winner.referral_count,
+                    amount=MONTHLY_REFERRAL_BONUS,
+                    status="pending",
+                )
+
+                session.add(bonus)
+
+        logger.info(
+            "Monthly referral bonus awarded: month=%s member_id=%s "
+            "referrals=%s bonus=%s Stars",
+            month_key,
+            winner.referrer_id,
+            winner.referral_count,
+            MONTHLY_REFERRAL_BONUS,
+        )
+
+        return True
+
+    except IntegrityError:
+        logger.info(
+            "Monthly referral bonus for %s was already awarded.",
+            month_key,
+        )
+        return False
+
+
+async def award_previous_month_referral_bonus():
+    """
+    Check the previous South African calendar month.
+
+    Safe to run repeatedly: the unique month constraint prevents
+    duplicate rewards.
+    """
+
+    now = datetime.now(SOUTH_AFRICA_TZ)
+
+    if now.month == 1:
+        previous_year = now.year - 1
+        previous_month = 12
+    else:
+        previous_year = now.year
+        previous_month = now.month - 1
+
+    month_key = f"{previous_year:04d}-{previous_month:02d}"
+
+    return await award_monthly_referral_bonus(month_key)
