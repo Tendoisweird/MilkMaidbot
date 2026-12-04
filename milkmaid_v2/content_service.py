@@ -54,6 +54,8 @@ async def create_content_item(
 
 
 async def get_content_item(item_id: int):
+    """Return active content available for display or sale."""
+
     async with SessionLocal() as session:
         result = await session.execute(
             select(ContentItem).where(
@@ -118,8 +120,12 @@ async def record_paid_media_purchase(
 ):
     """
     Record a purchase reported by Telegram's native paid-media update.
-    Telegram itself handles the Stars payment and unlocks the media.
-    Supports both photos and videos.
+
+    This function deliberately looks up the content without filtering
+    by is_active. A member may have paid before an admin deactivated it.
+
+    Inactive content cannot be newly sold; this exception is only for
+    recording a purchase Telegram has already confirmed.
     """
 
     expected_payload = f"content:{item_id}:{telegram_id}"
@@ -127,13 +133,18 @@ async def record_paid_media_purchase(
     if payload != expected_payload:
         raise ValueError("Invalid paid-media purchase reference.")
 
-    item = await get_content_item(item_id)
+    # Fetch by ID without requiring the item to remain active.
+    async with SessionLocal() as session:
+        result = await session.execute(
+            select(ContentItem).where(
+                ContentItem.id == item_id,
+            )
+        )
+        item = result.scalar_one_or_none()
 
     if item is None or item.content_type not in ("photo", "video"):
-        raise ValueError("Paid media is unavailable.")
+        raise ValueError("Paid media record could not be found.")
 
-    # Native paid-media updates do not provide the ordinary invoice
-    # payment charge ID. Use a unique internal purchase reference.
     purchase_reference = f"paidmedia:{payload}"
 
     try:
