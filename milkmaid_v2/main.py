@@ -1,3 +1,4 @@
+
 import logging
 
 from telegram.ext import (
@@ -28,6 +29,8 @@ from payment_handlers import (
 
 from expiry_job import check_expired_members
 from reminder_service import send_subscription_reminders
+
+from referral_service import award_previous_month_referral_bonus
 
 from admin_handlers import admin_handler
 
@@ -85,12 +88,34 @@ async def post_init(application):
         name="subscription-reminders",
     )
 
+    application.job_queue.run_repeating(
+        monthly_referral_job,
+        interval=86400,
+        first=60,
+        name="monthly-referral-reward",
+    )
+
     logger.info("Database initialized successfully")
     logger.info("Background jobs scheduled")
 
 
 async def reminder_job(context):
     await send_subscription_reminders(context.bot)
+
+
+async def monthly_referral_job(context):
+    try:
+        awarded = await award_previous_month_referral_bonus()
+
+        if awarded:
+            logger.info(
+                "Monthly referral reward processed successfully."
+            )
+
+    except Exception:
+        logger.exception(
+            "Monthly referral reward job failed."
+        )
 
 
 async def post_shutdown(application):
