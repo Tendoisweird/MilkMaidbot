@@ -64,6 +64,7 @@ async def test_approved_withdrawal_is_marked_paid():
     session, database_context = make_database_session([
         make_result(withdrawal),
         make_result(items),
+        make_result([]),
         make_result(earning),
     ])
 
