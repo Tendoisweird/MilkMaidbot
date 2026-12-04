@@ -111,6 +111,85 @@ async def member_owns_content(
         return result.scalar_one_or_none() is not None
 
 
+async def record_paid_media_purchase(
+    telegram_id: int,
+    item_id: int,
+    payload: str,
+):
+    """
+    Record a purchase reported by Telegram's native paid-media update.
+    Telegram itself handles the Stars payment and unlocks the media.
+    """
+
+    expected_payload = f"content:{item_id}:{telegram_id}"
+
+    if payload != expected_payload:
+        raise ValueError("Invalid paid-media purchase reference.")
+
+    item = await get_content_item(item_id)
+
+    if item is None or item.content_type != "video":
+        raise ValueError("Paid video is unavailable.")
+
+    # Telegram's paid-media purchase update does not provide the
+    # SuccessfulPayment charge ID used by ordinary invoices.
+    # This unique internal reference prevents duplicate records.
+    purchase_reference = f"paidmedia:{payload}"
+
+    try:
+        async with SessionLocal() as session:
+            async with session.begin():
+                member_result = await session.execute(
+                    select(Member)
+                    .where(Member.telegram_id == telegram_id)
+                    .with_for_update()
+                )
+
+                member = member_result.scalar_one_or_none()
+
+                if member is None:
+                    raise ValueError("Member not found.")
+
+                existing = await session.execute(
+                    select(ContentPurchase).where(
+                        ContentPurchase.telegram_charge_id
+                        == purchase_reference
+                    )
+                )
+
+                if existing.scalar_one_or_none():
+                    return False
+
+                owned = await session.execute(
+                    select(ContentPurchase).where(
+                        ContentPurchase.member_id == member.id,
+                        ContentPurchase.content_item_id == item_id,
+                    )
+                )
+
+                if owned.scalar_one_or_none():
+                    return False
+
+                session.add(
+                    ContentPurchase(
+                        member_id=member.id,
+                        content_item_id=item_id,
+                        price_stars=item.price_stars,
+                        currency="XTR",
+                        telegram_charge_id=purchase_reference,
+                    )
+                )
+
+        return True
+
+    except IntegrityError:
+        logger.warning(
+            "Duplicate native paid-media purchase rejected: %s",
+            purchase_reference,
+        )
+        return False
+
+
 async def record_content_purchase(
     telegram_id: int,
     item_id: int,
