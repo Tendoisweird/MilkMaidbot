@@ -1,4 +1,3 @@
-
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -84,6 +83,7 @@ async def save_preview_reaction(telegram_id, item_id, reaction):
                         ContentItem.is_active.is_(True),
                         ContentItem.is_public_preview.is_(True),
                         ContentItem.preview_file_id.is_not(None),
+                        ContentItem.preview_type.in_(("photo", "video")),
                     )
                 )
 
@@ -139,6 +139,10 @@ async def preview_reaction_callback(
         _, item_id_text, reaction = query.data.split(":")
         item_id = int(item_id_text)
     except (ValueError, IndexError):
+        await query.answer("Invalid reaction.")
+        return
+
+    if reaction not in REACTIONS:
         await query.answer("Invalid reaction.")
         return
 
