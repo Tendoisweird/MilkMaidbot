@@ -3,7 +3,7 @@ from datetime import timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
-from telegram import LabeledPrice
+from telegram import LabeledPrice, InputPaidMediaVideo
 
 from config import settings
 from database import SessionLocal
@@ -61,7 +61,7 @@ async def send_subscription_invoice(chat_id, context, package_days):
 async def send_content_invoice(chat_id, telegram_id, context, item_id):
     item = await get_content_item(item_id)
 
-    if item is None:
+    if item is None or not item.is_active:
         await context.bot.send_message(
             chat_id=chat_id,
             text=brand_message(
@@ -88,6 +88,42 @@ async def send_content_invoice(chat_id, telegram_id, context, item_id):
                 amount=item.price_stars,
             )
         ],
+    )
+
+
+async def send_paid_video(chat_id, telegram_id, context, item_id):
+    """Send a video using Telegram's native Stars paid-media feature."""
+
+    item = await get_content_item(item_id)
+
+    if item is None or item.content_type != "video" or not item.is_active:
+        await context.bot.send_message(
+            chat_id=chat_id,
+            text=brand_message(
+                "UNAVAILABLE",
+                "This premium video is no longer available.",
+            ),
+        )
+        return
+
+    payload = f"content:{item.id}:{telegram_id}"
+
+    caption = brand_message(
+        "PREMIUM VIDEO",
+        f"{item.title}\n\n"
+        f"{item.description or 'Unlock this video to watch it.'}\n\n"
+        "Pay once to unlock this video permanently.",
+    )
+
+    await context.bot.send_paid_media(
+        chat_id=chat_id,
+        star_count=item.price_stars,
+        media=[
+            InputPaidMediaVideo(
+                media=item.content_file_id,
+            )
+        ],
+        payload=payload,
     )
 
 
@@ -166,7 +202,7 @@ async def precheckout_handler(update, context):
 
     elif payment_type == "content":
         item = await get_content_item(reference_id)
-        if item is not None:
+        if item is not None and item.is_active:
             expected_amount = item.price_stars
 
     elif payment_type == "gift":
