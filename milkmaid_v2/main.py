@@ -1,4 +1,3 @@
-
 import logging
 
 from telegram.ext import (
@@ -19,6 +18,7 @@ from content_handlers import content_home_handler, content_callback
 from content_admin import content_upload_conversation
 from gift_handlers import gift_conversation_handler
 from tip_handlers import tip_conversation_handler
+from preview_reactions import preview_reaction_callback
 
 from payment_handlers import (
     precheckout_handler,
@@ -142,6 +142,14 @@ def main():
     )
     application.add_handler(
         CommandHandler("paid_withdrawal", paid_withdrawal_handler)
+    )
+
+    # Public preview reactions
+    application.add_handler(
+        CallbackQueryHandler(
+            preview_reaction_callback,
+            pattern=r"^previewreact:",
+        )
     )
 
     # Content and referral buttons
