@@ -4,11 +4,24 @@ import logging
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from config import settings
 from database import SessionLocal
 from models import Member, ContentItem, ContentPurchase
 
 
 logger = logging.getLogger(__name__)
+
+
+async def create_member_invite(bot, expires_at):
+    """Create a single-use private channel invitation."""
+
+    invite = await bot.create_chat_invite_link(
+        chat_id=settings.CHANNEL_ID,
+        expire_date=expires_at,
+        member_limit=1,
+    )
+
+    return invite.invite_link
 
 
 async def create_content_item(
@@ -116,11 +129,7 @@ async def record_paid_media_purchase(
     item_id: int,
     payload: str,
 ):
-    """
-    Record a purchase reported by Telegram's native paid-media update.
-    Telegram handles the Stars payment and unlocks the media.
-    Supports both photos and videos.
-    """
+    """Record Telegram-confirmed native paid-media purchases."""
 
     expected_payload = f"content:{item_id}:{telegram_id}"
 
@@ -132,9 +141,6 @@ async def record_paid_media_purchase(
     if item is None or item.content_type not in ("photo", "video"):
         raise ValueError("Paid content is unavailable.")
 
-    # Native paid-media purchase updates do not provide the usual
-    # SuccessfulPayment charge ID. This internal unique reference
-    # prevents duplicate purchase records.
     purchase_reference = f"paidmedia:{payload}"
 
     try:
@@ -185,7 +191,7 @@ async def record_paid_media_purchase(
 
     except IntegrityError:
         logger.warning(
-            "Duplicate native paid-media purchase rejected: %s",
+            "Duplicate paid-media purchase rejected: %s",
             purchase_reference,
         )
         return False
@@ -196,7 +202,7 @@ async def record_content_purchase(
     item_id: int,
     successful_payment,
 ):
-    """Legacy invoice purchase recorder retained for compatibility."""
+    """Legacy invoice purchase recorder."""
 
     item = await get_content_item(item_id)
 
@@ -244,15 +250,15 @@ async def record_content_purchase(
                 if owned.scalar_one_or_none():
                     return False
 
-                purchase = ContentPurchase(
-                    member_id=member.id,
-                    content_item_id=item_id,
-                    price_stars=successful_payment.total_amount,
-                    currency="XTR",
-                    telegram_charge_id=charge_id,
+                session.add(
+                    ContentPurchase(
+                        member_id=member.id,
+                        content_item_id=item_id,
+                        price_stars=successful_payment.total_amount,
+                        currency="XTR",
+                        telegram_charge_id=charge_id,
+                    )
                 )
-
-                session.add(purchase)
 
         return True
 
