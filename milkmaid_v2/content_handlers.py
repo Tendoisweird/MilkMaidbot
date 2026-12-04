@@ -140,7 +140,9 @@ async def show_public_previews(query):
         )
 
 
-async def show_locked_content(query):
+async def show_locked_content(query, context):
+    """Immediately send each item's native paid-media checkout."""
+
     items = await list_active_content()
 
     if not items:
@@ -153,21 +155,35 @@ async def show_locked_content(query):
         )
         return
 
-    await query.message.reply_text(
-        brand_message(
-            "LOCKED PREMIUM CONTENT",
-            "Choose an item to view its details and unlock it.",
-        )
-    )
+    sent_any = False
 
     for item in items:
+        if item.content_type not in ("photo", "video"):
+            continue
+
+        sent_any = True
+
+        if await member_owns_content(query.from_user.id, item.id):
+            await send_purchased_content(
+                chat_id=query.message.chat_id,
+                context=context,
+                item=item,
+            )
+        else:
+            await send_paid_content(
+                chat_id=query.message.chat_id,
+                telegram_id=query.from_user.id,
+                context=context,
+                item_id=item.id,
+            )
+
+    if not sent_any:
         await query.message.reply_text(
             brand_message(
-                item.title,
-                f"{item.description or 'Premium content'}\n\n"
-                f"PRICE: {item.price_stars} STARS",
+                "LOCKED PREMIUM CONTENT",
+                "There are no available premium photos or videos yet.",
             ),
-            reply_markup=content_item_keyboard(item.id),
+            reply_markup=back_content_keyboard(),
         )
 
 
@@ -359,7 +375,7 @@ async def content_callback(
         await show_public_previews(query)
 
     elif data == "content:locked":
-        await show_locked_content(query)
+        await show_locked_content(query, context)
 
     elif data == "content:owned":
         await show_owned_content(query)
