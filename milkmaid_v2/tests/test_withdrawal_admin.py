@@ -104,6 +104,7 @@ async def test_reject_withdrawal_restores_reserved_earnings():
         make_result(items),
         make_result(earning_one),
         make_result(earning_two),
+        make_result([]),
     ])
 
     update, context = make_update(
@@ -139,4 +140,4 @@ async def test_non_admin_cannot_approve_withdrawal():
         await approve_withdrawal_handler(update, context)
 
     reply = update.effective_message.reply_text.call_args.args[0]
-    assert "Access denied" in reply
+    assert "ACCESS DENIED" in reply
