@@ -1,4 +1,3 @@
-
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 from sqlalchemy import select
@@ -17,6 +16,11 @@ from content_service import (
 from payment_handlers import (
     send_paid_content,
     send_purchased_content,
+)
+
+from preview_reactions import (
+    get_reaction_summary,
+    preview_reaction_keyboard,
 )
 
 
@@ -116,16 +120,29 @@ async def show_public_previews(query):
         if item.description:
             caption += "\n\n" + item.description
 
+        counts, selected = await get_reaction_summary(
+            item.id,
+            query.from_user.id,
+        )
+
+        reaction_keyboard = preview_reaction_keyboard(
+            item.id,
+            counts,
+            selected,
+        )
+
         if item.preview_file_id and item.preview_type == "video":
             await query.message.reply_video(
                 video=item.preview_file_id,
                 caption=caption,
+                reply_markup=reaction_keyboard,
             )
 
         elif item.preview_file_id and item.preview_type == "photo":
             await query.message.reply_photo(
                 photo=item.preview_file_id,
                 caption=caption,
+                reply_markup=reaction_keyboard,
             )
 
         await query.message.reply_text(
@@ -414,4 +431,4 @@ async def content_callback(
             query,
             item_id,
             context,
-        )
+    )
