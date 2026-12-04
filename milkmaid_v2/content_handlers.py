@@ -4,7 +4,6 @@ from telegram.ext import ContextTypes
 from sqlalchemy import select
 
 from design import brand_message, back_content_keyboard
-
 from database import SessionLocal
 from models import Member, ContentPurchase, ContentItem
 
@@ -16,7 +15,7 @@ from content_service import (
 )
 
 from payment_handlers import (
-    send_content_invoice,
+    send_paid_content,
     send_purchased_content,
 )
 
@@ -31,7 +30,7 @@ def content_home_keyboard():
         ],
         [
             InlineKeyboardButton(
-                "LOCKED PREMIUM VIDEOS",
+                "LOCKED PREMIUM CONTENT",
                 callback_data="content:locked",
             ),
         ],
@@ -147,7 +146,7 @@ async def show_locked_content(query):
     if not items:
         await query.message.reply_text(
             brand_message(
-                "LOCKED PREMIUM VIDEOS",
+                "LOCKED PREMIUM CONTENT",
                 "No premium content is available yet.",
             ),
             reply_markup=back_content_keyboard(),
@@ -156,7 +155,7 @@ async def show_locked_content(query):
 
     await query.message.reply_text(
         brand_message(
-            "LOCKED PREMIUM VIDEOS",
+            "LOCKED PREMIUM CONTENT",
             "Choose an item to view its details and unlock it.",
         )
     )
@@ -175,7 +174,7 @@ async def show_locked_content(query):
 async def show_content_details(query, item_id: int):
     item = await get_content_item(item_id)
 
-    if item is None:
+    if item is None or not item.is_active:
         await query.message.reply_text(
             brand_message(
                 "UNAVAILABLE",
@@ -382,7 +381,7 @@ async def content_callback(
         except (ValueError, IndexError):
             return
 
-        await send_content_invoice(
+        await send_paid_content(
             chat_id=query.message.chat_id,
             telegram_id=query.from_user.id,
             context=context,
