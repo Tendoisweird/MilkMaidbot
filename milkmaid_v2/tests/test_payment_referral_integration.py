@@ -1,4 +1,6 @@
 
+from datetime import timedelta
+
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -75,8 +77,11 @@ async def test_successful_payment_records_referral_commission():
             successful_payment=successful_payment,
         )
 
-        assert result is True
-        record_commission.assert_awaited_once_with(55)
+    assert isinstance(result, dict)
+    assert result["queued"] is False
+    assert result["expires_at"] - result["starts_at"] == timedelta(days=7)
+
+    record_commission.assert_awaited_once_with(55)
 
 
 @pytest.mark.asyncio
@@ -122,5 +127,5 @@ async def test_duplicate_payment_does_not_record_referral_commission():
             successful_payment=successful_payment,
         )
 
-        assert result is False
-        record_commission.assert_not_awaited()
+    assert result is False
+    record_commission.assert_not_awaited()
