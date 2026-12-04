@@ -3,7 +3,11 @@ from datetime import timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
-from telegram import LabeledPrice, InputPaidMediaVideo
+from telegram import (
+    LabeledPrice,
+    InputPaidMediaPhoto,
+    InputPaidMediaVideo,
+)
 
 from config import settings
 from database import SessionLocal
@@ -59,6 +63,8 @@ async def send_subscription_invoice(chat_id, context, package_days):
 
 
 async def send_content_invoice(chat_id, telegram_id, context, item_id):
+    """Legacy invoice sender retained for backward compatibility."""
+
     item = await get_content_item(item_id)
 
     if item is None or not item.is_active:
@@ -91,39 +97,49 @@ async def send_content_invoice(chat_id, telegram_id, context, item_id):
     )
 
 
-async def send_paid_video(chat_id, telegram_id, context, item_id):
-    """Send a video using Telegram's native Stars paid-media feature."""
+async def send_paid_content(chat_id, telegram_id, context, item_id):
+    """Send a photo or video using Telegram's native Stars paid media."""
 
     item = await get_content_item(item_id)
 
-    if item is None or item.content_type != "video" or not item.is_active:
+    if (
+        item is None
+        or not item.is_active
+        or item.content_type not in ("photo", "video")
+    ):
         await context.bot.send_message(
             chat_id=chat_id,
             text=brand_message(
                 "UNAVAILABLE",
-                "This premium video is no longer available.",
+                "This premium content is no longer available.",
             ),
         )
         return
 
     payload = f"content:{item.id}:{telegram_id}"
 
+    if item.content_type == "photo":
+        paid_media = InputPaidMediaPhoto(
+            media=item.content_file_id,
+        )
+    else:
+        paid_media = InputPaidMediaVideo(
+            media=item.content_file_id,
+        )
+
     caption = brand_message(
-        "PREMIUM VIDEO",
+        "PREMIUM CONTENT",
         f"{item.title}\n\n"
-        f"{item.description or 'Unlock this video to watch it.'}\n\n"
-        "Pay once to unlock this video permanently.",
+        f"{item.description or 'Unlock this premium content.'}\n\n"
+        "Pay once to unlock permanently.",
     )
 
     await context.bot.send_paid_media(
         chat_id=chat_id,
         star_count=item.price_stars,
-        media=[
-            InputPaidMediaVideo(
-                media=item.content_file_id,
-            )
-        ],
+        media=[paid_media],
         payload=payload,
+        caption=caption,
     )
 
 
