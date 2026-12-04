@@ -1,8 +1,10 @@
 
+import logging
 from datetime import timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from telegram import (
     LabeledPrice,
     InputPaidMediaPhoto,
@@ -16,6 +18,7 @@ from design import brand_message
 from content_service import (
     get_content_item,
     record_content_purchase,
+    record_paid_media_purchase,
 )
 from payment_service import process_star_payment
 from gift_service import process_gift_payment
@@ -23,6 +26,7 @@ from tip_service import process_tip_payment
 from channel_service import create_member_invite
 
 
+logger = logging.getLogger(__name__)
 LOCAL_TIMEZONE = ZoneInfo("Africa/Johannesburg")
 
 
@@ -63,7 +67,7 @@ async def send_subscription_invoice(chat_id, context, package_days):
 
 
 async def send_content_invoice(chat_id, telegram_id, context, item_id):
-    """Legacy invoice sender retained for backward compatibility."""
+    """Legacy invoice sender retained for compatibility."""
 
     item = await get_content_item(item_id)
 
@@ -141,6 +145,79 @@ async def send_paid_content(chat_id, telegram_id, context, item_id):
         payload=payload,
         caption=caption,
     )
+
+
+async def paid_media_purchased_handler(update, context):
+    """Record Telegram-confirmed purchases of native paid media."""
+
+    purchased = update.purchased_paid_media
+
+    if purchased is None:
+        return
+
+    telegram_id = purchased.from_user.id
+    payload = purchased.paid_media_payload
+
+    parts = payload.split(":")
+
+    if len(parts) != 3 or parts[0] != "content":
+        logger.warning("Invalid paid-media payload received.")
+        return
+
+    try:
+        item_id = int(parts[1])
+        payload_telegram_id = int(parts[2])
+    except ValueError:
+        logger.warning("Invalid IDs in paid-media payload.")
+        return
+
+    if payload_telegram_id != telegram_id:
+        logger.warning(
+            "Paid-media purchaser does not match payload owner."
+        )
+        return
+
+    try:
+        recorded = await record_paid_media_purchase(
+            telegram_id=telegram_id,
+            item_id=item_id,
+            payload=payload,
+        )
+
+        if not recorded:
+            logger.info(
+                "Paid-media purchase already recorded for user %s, item %s.",
+                telegram_id,
+                item_id,
+            )
+            return
+
+        await context.bot.send_message(
+            chat_id=telegram_id,
+            text=brand_message(
+                "PURCHASE COMPLETE",
+                "Your premium content has been unlocked successfully.\n\n"
+                "It is now saved in MY PURCHASED CONTENT "
+                "and belongs to you permanently.",
+            ),
+        )
+
+    except ValueError:
+        logger.exception("Paid-media purchase validation failed.")
+    except Exception:
+        logger.exception("Could not record paid-media purchase.")
+        try:
+            await context.bot.send_message(
+                chat_id=telegram_id,
+                text=brand_message(
+                    "PURCHASE RECEIVED",
+                    "Telegram confirmed your purchase, but we couldn't "
+                    "update your library record. Please contact support. "
+                    "Do not purchase the same content again.",
+                ),
+            )
+        except Exception:
+            logger.exception("Could not notify paid-media purchaser.")
 
 
 async def get_gift_checkout_amount(gift_id, telegram_id):
