@@ -243,6 +243,44 @@ class ContentPurchase(Base):
     )
 
 
+class ContentReaction(Base):
+    """One reaction per member for each public preview."""
+
+    __tablename__ = "content_reactions"
+    __table_args__ = (
+        UniqueConstraint(
+            "member_id",
+            "content_item_id",
+            name="uq_content_reaction_member_item",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id"),
+        index=True,
+    )
+
+    content_item_id: Mapped[int] = mapped_column(
+        ForeignKey("content_items.id"),
+        index=True,
+    )
+
+    reaction_type: Mapped[str] = mapped_column(String(20))
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+    )
+
+
 class GiftSubscription(Base):
     """A subscription purchased by one member for another."""
 
