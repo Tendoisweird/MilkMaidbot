@@ -30,7 +30,10 @@ from payment_handlers import (
 from expiry_job import check_expired_members
 from reminder_service import send_subscription_reminders
 
-from referral_service import award_previous_month_referral_bonus
+from referral_service import (
+    award_previous_month_referral_bonus,
+    recover_missing_referral_commissions,
+)
 
 from admin_handlers import admin_handler
 
@@ -95,6 +98,13 @@ async def post_init(application):
         name="monthly-referral-reward",
     )
 
+    application.job_queue.run_repeating(
+        referral_commission_recovery_job,
+        interval=300,
+        first=90,
+        name="referral-commission-recovery",
+    )
+
     logger.info("Database initialized successfully")
     logger.info("Background jobs scheduled")
 
@@ -115,6 +125,16 @@ async def monthly_referral_job(context):
     except Exception:
         logger.exception(
             "Monthly referral reward job failed."
+        )
+
+
+async def referral_commission_recovery_job(context):
+    try:
+        await recover_missing_referral_commissions()
+
+    except Exception:
+        logger.exception(
+            "Referral commission recovery job failed."
         )
 
 
