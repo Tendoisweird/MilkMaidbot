@@ -17,6 +17,7 @@ from models import GiftSubscription, Member, Tip
 from design import brand_message
 from content_service import (
     get_content_item,
+    member_owns_content,
     record_content_purchase,
     record_paid_media_purchase,
 )
@@ -81,6 +82,14 @@ async def send_content_invoice(chat_id, telegram_id, context, item_id):
         )
         return
 
+    if await member_owns_content(telegram_id, item_id):
+        await send_purchased_content(
+            chat_id=chat_id,
+            context=context,
+            item=item,
+        )
+        return
+
     await context.bot.send_invoice(
         chat_id=chat_id,
         title=item.title[:32],
@@ -102,7 +111,7 @@ async def send_content_invoice(chat_id, telegram_id, context, item_id):
 
 
 async def send_paid_content(chat_id, telegram_id, context, item_id):
-    """Send a photo or video using Telegram's native Stars paid media."""
+    """Send native Stars checkout only when the member does not own the item."""
 
     item = await get_content_item(item_id)
 
@@ -117,6 +126,15 @@ async def send_paid_content(chat_id, telegram_id, context, item_id):
                 "UNAVAILABLE",
                 "This premium content is no longer available.",
             ),
+        )
+        return
+
+    # Prevent repeat checkout for content already purchased.
+    if await member_owns_content(telegram_id, item_id):
+        await send_purchased_content(
+            chat_id=chat_id,
+            context=context,
+            item=item,
         )
         return
 
