@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08090b">
+  <title>MILK MAID</title>
+
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #08090b;
+      --panel: #111316;
+      --silver: #d7dce2;
+      --muted: #9299a3;
+      --line: rgba(225,230,236,.13);
+      --white: #f7f8fa;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--white);
+      background:
+        radial-gradient(ellipse at 50% -18%, rgba(185,196,210,.13), transparent 48%),
+        var(--bg);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button { font: inherit; color: inherit; }
+
+    .shell {
+      width: min(100%, 560px);
+      margin: auto;
+      padding: max(24px, env(safe-area-inset-top)) 18px
+               max(28px, env(safe-area-inset-bottom));
+    }
+
+    .topline {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 28px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      letter-spacing: .19em;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .brand-mark {
+      width: 31px;
+      height: 31px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(230,235,241,.42);
+      border-radius: 10px;
+      color: var(--silver);
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--muted);
+      font-size: 9px;
+      letter-spacing: .12em;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #cbd3dc;
+      box-shadow: 0 0 10px rgba(220,228,238,.6);
+    }
+
+    .intro {
+      margin-bottom: 26px;
+      animation: rise .5s both;
+    }
+
+    .eyebrow {
+      color: #aab1bb;
+      font-size: 10px;
+      letter-spacing: .23em;
+      text-transform: uppercase;
+      margin-bottom: 9px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(28px, 8vw, 36px);
+      line-height: 1.1;
+      letter-spacing: -.05em;
+      font-weight: 650;
+    }
+
+    .intro p {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.55;
+      margin-top: 10px;
+    }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 0 2px 12px;
+    }
+
+    .section-head h2 {
+      margin: 0;
+      color: #aeb5bf;
+      font-size: 10px;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    .section-head span {
+      color: #707782;
+      font-size: 9px;
+    }
+
+    /* SIX EQUAL QUAD CARDS */
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .tile {
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+      aspect-ratio: 1 / .91;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: left;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 19px;
+      background:
+        linear-gradient(145deg, rgba(255,255,255,.055), transparent 54%),
+        var(--panel);
+      cursor: pointer;
+      outline: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform .18s ease, border-color .18s ease,
+                  box-shadow .18s ease;
+      animation: rise .55s both;
+    }
+
+    .tile::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      width: 120px;
+      height: 120px;
+      right: -55px;
+      top: -60px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(211,220,230,.12), transparent 68%);
+    }
+
+    .tile:active {
+      transform: scale(.975);
+      border-color: rgba(225,232,240,.5);
+      box-shadow: 0 0 24px rgba(210,220,232,.09);
+    }
+
+    .tile:focus-visible {
+      border-color: #d6dce4;
+    }
+
+    .tile:nth-child(1) { animation-delay: .04s; }
+    .tile:nth-child(2) { animation-delay: .09s; }
+    .tile:nth-child(3) { animation-delay: .14s; }
+    .tile:nth-child(4) { animation-delay: .19s; }
+    .tile:nth-child(5) { animation-delay: .24s; }
+    .tile:nth-child(6) { animation-delay: .29s; }
+
+    .tile-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .glyph {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      border: 1px solid rgba(225,230,236,.16);
+      background: rgba(255,255,255,.035);
+      color: #e1e5ea;
+    }
+
+    .glyph svg {
+      width: 19px;
+      height: 19px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.55;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .arrow { color: #78818c; font-size: 17px; }
+
+    .tile h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -.025em;
+    }
+
+    .tile p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 10.5px;
+      line-height: 1.45;
+    }
+
+    .locked {
+      color: #a9b0ba;
+      font-size: 9px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    /* WALLETS */
+
+    .wallets { margin-top: 26px; }
+
+    .wallet-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .wallet {
+      padding: 15px;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: rgba(255,255,255,.025);
+    }
+
+    .wallet-label {
+      color: var(--muted);
+      font-size: 9px;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+
+    .wallet-value {
+      margin-top: 9px;
+      color: #e6e9ed;
+      font-size: 19px;
+      font-weight: 650;
+    }
+
+    .wallet-note {
+      margin-top: 4px;
+      color: #737b86;
+      font-size: 9px;
+    }
+
+    .notice {
+      display: none;
+      margin-top: 15px;
+      padding: 13px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #171a1e;
+      color: #c4cad2;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .notice.show {
+      display: block;
+      animation: rise .22s ease both;
+    }
+
+    .footer {
+      margin-top: 27px;
+      text-align: center;
+      color: #626a75;
+      font-size: 9px;
+      letter-spacing: .15em;
+    }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 360px) {
+      .shell { padding-left: 13px; padding-right: 13px; }
+      .grid { gap: 9px; }
+      .tile { padding: 13px; border-radius: 16px; }
+      .tile h3 { font-size: 13px; }
+      .tile p { font-size: 9.5px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="shell">
+
+    <header class="topline">
+      <div class="brand">
+        <span class="brand-mark">M</span>
+        <span>MILK MAID</span>
+      </div>
+
+      <div class="status">
+        <span class="status-dot"></span>
+        MEMBER SPACE
+      </div>
+    </header>
+
+    <section class="intro">
+      <div class="eyebrow">Your private experience</div>
+      <h1>Welcome<span id="welcome-name"></span>.</h1>
+      <p>
+        Your subscriptions, exclusive content and member benefits
+        — all in one place.
+      </p>
+    </section>
+
+    <div class="section-head">
+      <h2>Explore</h2>
+      <span>MEMBER MENU</span>
+    </div>
+
+    <section class="grid" aria-label="Member menu">
+
+      <button class="tile" data-section="likes">
+        <span class="tile-top">
+          <span class="glyph">
+            <svg viewBox="0 0 24 24">
+              <path d="M20.8 8.7c0 5.1-8.8 10.1-8.8 10.1S3.2 13.8 3.2 8.7A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.5Z"/>
+            </svg>
+          </span>
+          <span class="arrow">↗</span>
+        </span>
+        <span>
+          <h3>Likes</h3>
+          <p>Your saved favourites and liked content.</p>
+        </span>
+      </button>
+
+      <button class="tile" data-section="subscription">
+        <span class="tile-top">
+          <span class="glyph">
+            <svg viewBox="0 0 24 24">
+              <rect x="3.5" y="5" width="17" height="14" rx="2.5"/>
+              <path d="M3.5 9h17M7.5 14h4"/>
+            </svg>
+          </span>
+          <span class="arrow">↗</span>
+        </span>
+        <span>
+          <h3>Subscription</h3>
+          <p>Manage your plan and membership status.</p>
+        </span>
+      </button>
+
+      <button class="tile" data-section="referrals">
+        <span class="tile-top">
+          <span class="glyph">
+            <svg viewBox="0 0 24 24">
+              <circle cx="9" cy="8" r="3"/>
+              <path d="M3.5 19v-1.3A4.7 4.7 0 0 1 8.2 13h1.6a4.7 4.7 0 0 1 4.7 4.7V19M16 8h5m-2.5-2.5v5"/>
+            </svg>
+          </span>
+          <span class="arrow">↗</span>
+        </span>
+        <span>
+          <h3>Referral &amp; Gifts</h3>
+          <p>Invite friends, earn rewards and send gifts.</p>
+        </span>
+      </button>
+
+      <button class="tile" data-section="content">
+        <span class="tile-top">
+          <span class="glyph">
+            <svg viewBox="0 0 24 24">
+              <rect x="4" y="3.5" width="16" height="17" rx="2.5"/>
+              <path d="M8 8h8M8 12h8M8 16h5"/>
+            </svg>
+          </span>
+          <span class="arrow">↗</span>
+        </span>
+        <span>
+          <h3>Display Content</h3>
+          <p>Browse the latest member content.</p>
+        </span>
+      </button>
+
+      <button class="tile" data-section="private-media">
+        <span class="tile-top">
+          <span class="glyph">
+            <svg viewBox="0 0 24 24">
+              <rect x="4.5" y="10" width="15" height="10" rx="2"/>
+              <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v2"/>
+            </svg>
+          </span>
+          <span class="locked">✦ EXCLUSIVE</span>
+        </span>
+        <span>
+          <h3>Private Media</h3>
+          <p>Unlock exclusive private collections.</p>
+        </span>
+      </button>
+
+      <button class="tile" data-section="session">
+        <span class="tile-top">
+          <span class="glyph">
+            <svg viewBox="0 0 24 24">
+              <rect x="3.5" y="5" width="17" height="15" rx="2.5"/>
+              <path d="M7.5 3.5v3M16.5 3.5v3M3.5 9h17M8 13h3m-3 3h6"/>
+            </svg>
+          </span>
+          <span class="arrow">↗</span>
+        </span>
+        <span>
+          <h3>Book a Session</h3>
+          <p>Request and manage a private session.</p>
+        </span>
+      </button>
+
+    </section>
+
+    <section class="wallets">
+      <div class="section-head">
+        <h2>Your wallets</h2>
+        <span>LIVE BALANCES</span>
+      </div>
+
+      <div class="wallet-row">
+        <div class="wallet">
+          <div class="wallet-label">Daily check-in</div>
+          <div class="wallet-value" id="checkin-balance">— Stars</div>
+          <div class="wallet-note">Rewards wallet</div>
+        </div>
+
+        <div class="wallet">
+          <div class="wallet-label">Referral wallet</div>
+          <div class="wallet-value" id="referral-balance">— Stars</div>
+          <div class="wallet-note">Earned rewards</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="notice" id="notice" role="status" aria-live="polite"></div>
+
+    <footer class="footer">
+      MILK MAID · PRIVATE MEMBER SPACE
+    </footer>
+
+  </main>
+
+  <script>
+    (() => {
+      const app = window.Telegram?.WebApp;
+
+      if (app) {
+        app.ready();
+        app.expand();
+
+        const firstName = app.initDataUnsafe?.user?.first_name;
+
+        if (firstName) {
+          document.getElementById("welcome-name").textContent =
+            ", " + firstName;
+        }
+      }
+
+      const messages = {
+        likes: "Your liked content will appear here.",
+        subscription: "Your subscription details and plan options will appear here.",
+        referrals: "Your referral link, rewards and gifting tools will appear here.",
+        content: "The member content library will appear here.",
+        "private-media": "Private media is exclusive. Access details will appear here.",
+        session: "Session availability and booking requests will appear here."
+      };
+
+      const notice = document.getElementById("notice");
+
+      document.querySelectorAll("[data-section]").forEach(button => {
+        button.addEventListener("click", () => {
+          notice.textContent = messages[button.dataset.section];
+          notice.classList.add("show");
+
+          if (app?.HapticFeedback) {
+            app.HapticFeedback.impactOccurred("light");
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+  </html>
