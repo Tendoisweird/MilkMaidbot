@@ -1,7 +1,9 @@
 
+from pathlib import Path
 from types import SimpleNamespace
 
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 
 from telegram_auth import validate_telegram_init_data
@@ -13,8 +15,11 @@ from models import ContentItem
 
 app = FastAPI(
     title="MILK MAID Mini App API",
-    version="1.0.0",
+    version="1.1.0",
 )
+
+
+WEBAPP_FILE = Path(__file__).parent / "webapp" / "index.html"
 
 
 def authenticate(init_data: str):
@@ -27,9 +32,23 @@ def authenticate(init_data: str):
         ) from exc
 
 
+@app.get("/")
+async def mini_app_home():
+    if not WEBAPP_FILE.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Mini App homepage not found",
+        )
+
+    return FileResponse(WEBAPP_FILE)
+
+
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "service": "MILK MAID Mini App"}
+    return {
+        "status": "ok",
+        "service": "MILK MAID Mini App",
+    }
 
 
 @app.get("/api/me")
