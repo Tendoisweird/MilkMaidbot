@@ -1,0 +1,156 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101010">
+  <title>MILK MAID</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 18px;
+      background: #101010;
+      color: #fff;
+      font-family: Arial, sans-serif;
+    }
+    .container { max-width: 520px; margin: auto; }
+    header { text-align: center; padding: 28px 0; }
+    h1 { letter-spacing: 5px; font-size: 28px; margin: 0; }
+    .subtitle { color: #aaa; margin-top: 9px; font-size: 13px; }
+    .card {
+      background: #1c1c1c;
+      border: 1px solid #333;
+      border-radius: 15px;
+      padding: 18px;
+      margin: 14px 0;
+    }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    p { color: #bbb; font-size: 14px; line-height: 1.5; }
+    .button {
+      display: block;
+      width: 100%;
+      border: 1px solid #555;
+      border-radius: 10px;
+      padding: 13px;
+      margin-top: 10px;
+      background: #292929;
+      color: white;
+      font-size: 14px;
+      text-align: center;
+    }
+    .status { color: #ddd; font-size: 14px; }
+    .item {
+      border-top: 1px solid #333;
+      padding: 13px 0;
+    }
+    .item:first-child { border-top: 0; }
+    .muted { color: #888; font-size: 12px; }
+    #message { text-align: center; color: #aaa; padding: 18px 0; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>MILK MAID</h1>
+      <div class="subtitle">YOUR PRIVATE MEMBERSHIP SPACE</div>
+    </header>
+
+    <div id="message">Connecting securely...</div>
+
+    <section class="card">
+      <h2>Welcome</h2>
+      <p id="welcome">Loading your profile...</p>
+      <div class="status" id="subscription">Checking subscription...</div>
+    </section>
+
+    <section class="card">
+      <h2>Premium Content</h2>
+      <p>Explore available member content.</p>
+      <div id="content">Loading content...</div>
+    </section>
+
+    <section class="card">
+      <h2>Your Wallets</h2>
+      <p>Daily Check-in Wallet and Referral Wallet.</p>
+      <div class="muted">Wallet features will be connected in a later stage.</div>
+    </section>
+
+    <section class="card">
+      <h2>Private Sessions</h2>
+      <p>Milk and Honey sessions will be available here.</p>
+      <div class="muted">Session booking is coming soon.</div>
+    </section>
+  </main>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    const message = document.getElementById("message");
+
+    async function loadApp() {
+      if (!tg || !tg.initData) {
+        message.textContent = "Please open MILK MAID from Telegram.";
+        return;
+      }
+
+      tg.ready();
+      tg.expand();
+
+      const headers = {
+        "Authorization": "tma " + tg.initData
+      };
+
+      try {
+        const response = await fetch("/api/me", { headers });
+        if (!response.ok) throw new Error("Could not load your profile.");
+
+        const data = await response.json();
+        const member = data.member || {};
+
+        document.getElementById("welcome").textContent =
+          "Hello, " + (member.first_name || tg.initDataUnsafe?.user?.first_name || "Member") + "!";
+
+        const subscription = data.subscription;
+        document.getElementById("subscription").textContent =
+          subscription ? "Subscription: Active" : "Subscription: No active subscription";
+
+        const contentResponse = await fetch("/api/content", { headers });
+        if (!contentResponse.ok) throw new Error("Could not load content.");
+
+        const contentData = await contentResponse.json();
+        const items = contentData.content || contentData.items || [];
+        const contentBox = document.getElementById("content");
+
+        contentBox.innerHTML = "";
+
+        if (!items.length) {
+          contentBox.textContent = "No content is available yet.";
+        } else {
+          items.forEach(item => {
+            const div = document.createElement("div");
+            div.className = "item";
+
+            const title = document.createElement("strong");
+            title.textContent = item.title || "Member content";
+
+            const description = document.createElement("p");
+            description.textContent = item.description || "";
+
+            div.appendChild(title);
+            div.appendChild(description);
+            contentBox.appendChild(div);
+          });
+        }
+
+        message.textContent = "Your account is connected.";
+      } catch (error) {
+        message.textContent = error.message || "Something went wrong.";
+      }
+    }
+
+    loadApp();
+  </script>
+</body>
+</html>
