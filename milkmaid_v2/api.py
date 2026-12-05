@@ -95,6 +95,20 @@ async def get_content(
 
     user = authenticate(authorization[4:])
 
+    telegram_user = SimpleNamespace(
+        id=int(user["id"]),
+        username=user.get("username"),
+        first_name=user.get("first_name"),
+    )
+
+    member = await register_member(telegram_user)
+
+    if member.is_blocked:
+        raise HTTPException(
+            status_code=403,
+            detail="This account is blocked",
+        )
+
     async with SessionLocal() as session:
         result = await session.execute(
             select(ContentItem)
