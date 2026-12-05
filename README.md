@@ -1,43 +1,17 @@
-# Telegram Private-Channel Subscription Bot
+# MILK MAID Mini App — Phase 1 foundation
 
-## Included features
-- 300 Telegram Stars for 30 days.
-- Manual renewal requests with owner approval/rejection.
-- Day 25 and day 29 expiry reminders.
-- Automatic expiry removal (ban then unban, so the member can rejoin later).
-- Admin commands: `/admin`, `/stats`, `/subscribers`, `/pending`,
-  `/approve USER_ID`, `/reject USER_ID`.
+Static, mobile-first interface for the Telegram Mini App.
 
-## Required environment variables
-- `BOT_TOKEN`: token from BotFather.
-- `OWNER_ID`: your numeric Telegram user ID.
-- `CHANNEL_ID`: numeric private channel ID, usually beginning with `-100`.
-- `DB_PATH`: optional. On Railway with a mounted volume, use `/data/subscriptions.db`.
+## Files
+- `index.html` — page structure and Telegram Web App SDK
+- `styles.css` — black-and-white luxury maid-inspired styling
+- `app.js` — Telegram Web App initialization and navigation
 
-## Telegram setup
-1. Add the bot as an administrator of your private channel.
-2. Give it permission to invite users and restrict/ban members.
-3. Keep the channel private.
-4. Message the bot privately and send `/start` once before testing messages.
+## Current status
+Visual foundation only. It does not yet read member balances, display private content, take payments, create bookings, or call the bot database. Those features require a secure backend in later phases.
 
-## Run locally
-```bash
-pip install -r requirements.txt
-python main.py
-```
+Telegram user details shown here are for the greeting only. Never trust `initDataUnsafe` or a browser-supplied user ID for authentication or payments. The backend must validate Telegram's signed `initData` before returning member data or accepting actions.
 
-## Railway deployment
-1. Upload this project to a private GitHub repository.
-2. Create a Railway project and deploy the repository.
-3. Set the start command to `python main.py` (or use the included Procfile).
-4. Add `BOT_TOKEN`, `OWNER_ID`, `CHANNEL_ID`.
-5. Add a Railway Volume mounted at `/data`, then set `DB_PATH=/data/subscriptions.db`.
-6. Deploy and inspect the logs.
+The hero currently uses a CSS placeholder background. Replace it with the owner's approved, edited MILK MAID photo once the final image file is supplied and committed.
 
-A persistent volume is important: without it, the SQLite membership database may be lost when the service is redeployed.
-
-## Important
-- This project has been assembled as a compatible baseline, but it still needs to be deployed and tested with your actual bot token, channel ID, and Telegram admin permissions.
-- Do not share your bot token with anyone.
-- Before accepting real payments, test the full Stars purchase and renewal process with a controlled test account.
-- The bot cannot message a user until that user has opened the bot and pressed Start.
+Host over HTTPS before configuring a Telegram Mini App URL. Do not connect production data or change the live Railway service as part of this static phase.
