@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -132,8 +133,6 @@
       font-size: 9px;
     }
 
-    /* SIX EQUAL QUAD CARDS */
-
     .grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -242,8 +241,6 @@
       text-transform: uppercase;
     }
 
-    /* WALLETS */
-
     .wallets { margin-top: 26px; }
 
     .wallet-row {
@@ -282,18 +279,30 @@
     .notice {
       display: none;
       margin-top: 15px;
-      padding: 13px;
+      padding: 14px;
       border: 1px solid var(--line);
       border-radius: 12px;
       background: #171a1e;
       color: #c4cad2;
       font-size: 12px;
-      line-height: 1.5;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
     }
 
     .notice.show {
       display: block;
       animation: rise .22s ease both;
+    }
+
+    .notice strong {
+      display: block;
+      color: #f0f2f5;
+      margin-bottom: 5px;
+    }
+
+    .notice-item {
+      padding: 9px 0;
+      border-top: 1px solid var(--line);
     }
 
     .footer {
@@ -486,6 +495,10 @@
   <script>
     (() => {
       const app = window.Telegram?.WebApp;
+      const notice = document.getElementById("notice");
+
+      let memberData = null;
+      let contentData = [];
 
       if (app) {
         app.ready();
@@ -499,28 +512,182 @@
         }
       }
 
+      function showNotice(title, message) {
+        notice.innerHTML = "";
+
+        const heading = document.createElement("strong");
+        heading.textContent = title;
+        notice.appendChild(heading);
+
+        const body = document.createElement("div");
+        body.textContent = message;
+        notice.appendChild(body);
+
+        notice.classList.add("show");
+        notice.scrollIntoView({
+          behavior: "smooth",
+          block: "nearest"
+        });
+      }
+
+      function showContentList(items) {
+        notice.innerHTML = "";
+
+        const heading = document.createElement("strong");
+        heading.textContent = "AVAILABLE CONTENT";
+        notice.appendChild(heading);
+
+        if (!items.length) {
+          const empty = document.createElement("div");
+          empty.textContent = "No content is available yet.";
+          notice.appendChild(empty);
+        }
+
+        items.forEach(item => {
+          const entry = document.createElement("div");
+          entry.className = "notice-item";
+
+          const name = document.createElement("strong");
+          name.textContent = item.title;
+
+          const description = document.createElement("div");
+          description.textContent =
+            (item.description || "Premium member content") +
+            " · " + item.price_stars + " Stars";
+
+          entry.appendChild(name);
+          entry.appendChild(description);
+          notice.appendChild(entry);
+        });
+
+        notice.classList.add("show");
+        notice.scrollIntoView({
+          behavior: "smooth",
+          block: "nearest"
+        });
+      }
+
+      async function apiRequest(path) {
+        if (!app?.initData) {
+          throw new Error(
+            "Please open MILK MAID inside Telegram to access your account."
+          );
+        }
+
+        const response = await fetch(path, {
+          method: "GET",
+          headers: {
+            "X-Telegram-Init-Data": app.initData
+          }
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            result.detail || "Unable to load your information."
+          );
+        }
+
+        return result;
+      }
+
+      async function loadMember() {
+        try {
+          memberData = await apiRequest("/api/me");
+
+          const firstName = memberData.member?.first_name;
+
+          if (firstName) {
+            document.getElementById("welcome-name").textContent =
+              ", " + firstName;
+          }
+
+          // Wallet balances remain unavailable until real wallet
+          // endpoints are implemented.
+          document.getElementById("checkin-balance").textContent =
+            "Coming soon";
+
+          document.getElementById("referral-balance").textContent =
+            "Coming soon";
+
+        } catch (error) {
+          console.error("Member loading error:", error);
+        }
+      }
+
+      async function loadContent() {
+        try {
+          const result = await apiRequest("/api/content");
+          contentData = result.content || [];
+          showContentList(contentData);
+
+        } catch (error) {
+          showNotice("CONTENT", error.message);
+        }
+      }
+
+      async function showSubscription() {
+        if (!memberData) {
+          try {
+            memberData = await apiRequest("/api/me");
+          } catch (error) {
+            showNotice("SUBSCRIPTION", error.message);
+            return;
+          }
+        }
+
+        const subscription = memberData.subscription;
+
+        if (!subscription?.active) {
+          showNotice(
+            "MY SUBSCRIPTION",
+            "You do not currently have an active subscription. Available packages: 7 days for 100 Stars or 30 days for 300 Stars."
+          );
+          return;
+        }
+
+        const expiry = subscription.expires_at
+          ? new Date(subscription.expires_at).toLocaleString()
+          : "Not available";
+
+        showNotice(
+          "ACTIVE SUBSCRIPTION",
+          subscription.package_days +
+          "-day membership · Expires: " + expiry
+        );
+      }
+
       const messages = {
         likes: "Your liked content will appear here.",
-        subscription: "Your subscription details and plan options will appear here.",
         referrals: "Your referral link, rewards and gifting tools will appear here.",
-        content: "The member content library will appear here.",
         "private-media": "Private media is exclusive. Access details will appear here.",
         session: "Session availability and booking requests will appear here."
       };
 
-      const notice = document.getElementById("notice");
-
       document.querySelectorAll("[data-section]").forEach(button => {
-        button.addEventListener("click", () => {
-          notice.textContent = messages[button.dataset.section];
-          notice.classList.add("show");
+        button.addEventListener("click", async () => {
+          const section = button.dataset.section;
 
           if (app?.HapticFeedback) {
             app.HapticFeedback.impactOccurred("light");
           }
+
+          if (section === "subscription") {
+            await showSubscription();
+          } else if (section === "content") {
+            await loadContent();
+          } else {
+            showNotice(
+              button.querySelector("h3").textContent,
+              messages[section]
+            );
+          }
         });
       });
+
+      loadMember();
     })();
   </script>
 </body>
-  </html>
+</html>
