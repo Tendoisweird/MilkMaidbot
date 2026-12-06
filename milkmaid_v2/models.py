@@ -1,9 +1,11 @@
+
 from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
@@ -364,4 +366,155 @@ class Tip(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=utc_now,
+    )
+
+
+class DailyCheckinWallet(Base):
+    """Non-cashable wallet used only for the approved check-in rewards."""
+
+    __tablename__ = "daily_checkin_wallets"
+    __table_args__ = (
+        CheckConstraint(
+            "balance_stars >= 0",
+            name="ck_checkin_wallet_nonnegative",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id"),
+        unique=True,
+        index=True,
+    )
+    balance_stars: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
+    )
+
+
+class DailyCheckinTransaction(Base):
+    """Audit trail for check-in Stars earned, spent or transferred."""
+
+    __tablename__ = "daily_checkin_transactions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    wallet_id: Mapped[int] = mapped_column(
+        ForeignKey("daily_checkin_wallets.id"),
+        index=True,
+    )
+    amount_stars: Mapped[int] = mapped_column(Integer)
+    transaction_type: Mapped[str] = mapped_column(String(40))
+    description: Mapped[str] = mapped_column(Text, default="")
+    reference: Mapped[str | None] = mapped_column(
+        String(150),
+        unique=True,
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+    )
+
+
+class ReferralWalletTransfer(Base):
+    """Records check-in wallet conversions without rounding fractional Stars."""
+
+    __tablename__ = "referral_wallet_transfers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id"),
+        index=True,
+    )
+    checkin_transaction_id: Mapped[int] = mapped_column(
+        ForeignKey("daily_checkin_transactions.id"),
+        unique=True,
+    )
+    checkin_stars: Mapped[int] = mapped_column(Integer)
+    referral_stars: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        nullable=False,
+    )
+    conversion_rate: Mapped[int] = mapped_column(
+        Integer,
+        default=5,
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+    )
+
+
+class SessionBooking(Base):
+    """A paid private-session booking awaiting admin handling."""
+
+    __tablename__ = "session_bookings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("members.id"),
+        index=True,
+    )
+
+    service_type: Mapped[str] = mapped_column(String(20))
+    duration_minutes: Mapped[int] = mapped_column(Integer)
+
+    scheduled_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        index=True,
+    )
+    timezone_name: Mapped[str] = mapped_column(
+        String(60),
+        default="Africa/Johannesburg",
+    )
+
+    price_zar: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        nullable=False,
+    )
+    price_stars: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    payment_currency: Mapped[str] = mapped_column(
+        String(10),
+        default="XTR",
+    )
+    telegram_charge_id: Mapped[str | None] = mapped_column(
+        String(150),
+        unique=True,
+        nullable=True,
+    )
+    payment_status: Mapped[str] = mapped_column(
+        String(20),
+        default="pending",
+        index=True,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default="pending",
+        index=True,
+    )
+
+    member_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        onupdate=utc_now,
     )
