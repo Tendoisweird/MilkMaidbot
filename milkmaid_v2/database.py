@@ -1,5 +1,6 @@
 
 from sqlalchemy import text
+from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.ext.asyncio import (
     create_async_engine,
     async_sessionmaker,
@@ -7,6 +8,10 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from config import settings
+
+
+class Base(DeclarativeBase):
+    pass
 
 
 def prepare_database_url(url: str) -> str:
@@ -44,7 +49,7 @@ SessionLocal = async_sessionmaker(
 
 
 async def init_database():
-    """Verify database connectivity without modifying the schema."""
+    """Check database connectivity without changing its schema."""
     async with engine.connect() as connection:
         await connection.execute(text("SELECT 1"))
 
