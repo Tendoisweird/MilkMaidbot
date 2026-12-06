@@ -4,9 +4,11 @@ import hmac
 import json
 import logging
 import time
+from datetime import datetime, timezone
 from urllib.parse import parse_qsl
 
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -34,16 +36,19 @@ def verify_telegram_init_data(init_data: str) -> dict:
 
     try:
         parsed = dict(parse_qsl(init_data, keep_blank_values=True))
-
         received_hash = parsed.pop("hash", None)
 
         if not received_hash:
             raise ValueError("Missing authentication hash")
 
         auth_date = int(parsed.get("auth_date", "0"))
+        current_time = time.time()
 
-        if time.time() - auth_date > 86400:
+        if auth_date <= 0 or current_time - auth_date > 86400:
             raise ValueError("Authentication data expired")
+
+        if auth_date > current_time + 60:
+            raise ValueError("Invalid authentication date")
 
         data_check_string = "\n".join(
             f"{key}={value}"
@@ -89,11 +94,12 @@ async def get_authenticated_member(init_data: str):
     """Authenticate a Telegram user and retrieve their member record."""
 
     telegram_user = verify_telegram_init_data(init_data)
+    telegram_id = int(telegram_user["id"])
 
     async with SessionLocal() as session:
         result = await session.execute(
             select(Member).where(
-                Member.telegram_id == int(telegram_user["id"])
+                Member.telegram_id == telegram_id
             )
         )
 
@@ -101,12 +107,11 @@ async def get_authenticated_member(init_data: str):
 
         if member is None:
             member = Member(
-                telegram_id=int(telegram_user["id"]),
+                telegram_id=telegram_id,
                 username=telegram_user.get("username"),
                 first_name=telegram_user.get("first_name"),
             )
             session.add(member)
-
         else:
             member.username = telegram_user.get("username")
             member.first_name = telegram_user.get("first_name")
@@ -148,11 +153,7 @@ async def get_me(
             .where(
                 Subscription.member_id == member.id,
                 Subscription.is_active.is_(True),
-                Subscription.expires_at > __import__(
-                    "datetime"
-                ).datetime.now(
-                    __import__("datetime").timezone.utc
-                ),
+                Subscription.expires_at > datetime.now(timezone.utc),
             )
             .order_by(Subscription.expires_at.desc())
         )
@@ -225,7 +226,9 @@ async def get_content(
 async def database_error_handler(request, exc):
     logger.exception("MILK MAID API database error")
 
-    return HTTPException(
+    return JSONResponse(
         status_code=503,
-        detail="Database temporarily unavailable.",
+        content={
+            "detail": "Database temporarily unavailable."
+        },
     )
