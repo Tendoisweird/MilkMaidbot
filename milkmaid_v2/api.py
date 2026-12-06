@@ -5,10 +5,12 @@ import json
 import logging
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import parse_qsl
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -22,6 +24,15 @@ logger = logging.getLogger(__name__)
 app = FastAPI(
     title="MILK MAID API",
     version="1.0.0",
+)
+
+# Serve the Telegram Mini App.
+WEBAPP_DIR = Path(__file__).resolve().parent / "webapp"
+
+app.mount(
+    "/webapp",
+    StaticFiles(directory=str(WEBAPP_DIR), html=True),
+    name="webapp",
 )
 
 
@@ -67,10 +78,7 @@ def verify_telegram_init_data(init_data: str) -> dict:
             digestmod=hashlib.sha256,
         ).hexdigest()
 
-        if not hmac.compare_digest(
-            calculated_hash,
-            received_hash,
-        ):
+        if not hmac.compare_digest(calculated_hash, received_hash):
             raise ValueError("Invalid authentication signature")
 
         user_data = json.loads(parsed.get("user", "{}"))
@@ -98,9 +106,7 @@ async def get_authenticated_member(init_data: str):
 
     async with SessionLocal() as session:
         result = await session.execute(
-            select(Member).where(
-                Member.telegram_id == telegram_id
-            )
+            select(Member).where(Member.telegram_id == telegram_id)
         )
 
         member = result.scalar_one_or_none()
@@ -143,9 +149,7 @@ async def get_me(
         alias="X-Telegram-Init-Data",
     ),
 ):
-    member = await get_authenticated_member(
-        x_telegram_init_data
-    )
+    member = await get_authenticated_member(x_telegram_init_data)
 
     async with SessionLocal() as session:
         result = await session.execute(
@@ -170,8 +174,7 @@ async def get_me(
         "subscription": {
             "active": subscription is not None,
             "package_days": (
-                subscription.package_days
-                if subscription else None
+                subscription.package_days if subscription else None
             ),
             "expires_at": (
                 subscription.expires_at.isoformat()
@@ -192,16 +195,12 @@ async def get_content(
         alias="X-Telegram-Init-Data",
     ),
 ):
-    await get_authenticated_member(
-        x_telegram_init_data
-    )
+    await get_authenticated_member(x_telegram_init_data)
 
     async with SessionLocal() as session:
         result = await session.execute(
             select(ContentItem)
-            .where(
-                ContentItem.is_active.is_(True)
-            )
+            .where(ContentItem.is_active.is_(True))
             .order_by(ContentItem.created_at.desc())
         )
 
